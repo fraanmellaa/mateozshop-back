@@ -68,6 +68,10 @@ async function deliverEmail(params: {
   subject: string;
   html: string;
 }) {
+  // Cuentas sin email de Discord: se guardó uno de relleno (dominio .invalid,
+  // ver utils/users/register.ts). No existe: no se intenta enviar.
+  if (params.to.trim().toLowerCase().endsWith(".invalid")) return false;
+
   const resend = getResend();
 
   if (!resend) {
