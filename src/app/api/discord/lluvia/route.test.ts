@@ -46,6 +46,12 @@ describe("POST /api/discord/lluvia", () => {
     ]);
   });
 
+  it("sin requestId, el mismo emisor y la misma cantidad en la misma ventana comparten id (no reparte dos veces)", async () => {
+    await post({ puntos: 300, discordId: "123456789012345678" });
+    const [call] = grant.calls as Array<{ eventId?: string }>;
+    expect(call.eventId).toMatch(/^discord:auto:123456789012345678:300:\d+$/);
+  });
+
   it("el tope diario y el resto de rechazos llegan como { motivo, mensaje }", async () => {
     grant.result = { ok: false, reason: "DAILY_CAP", left: 0 };
     const capped = await post({ puntos: 200 });

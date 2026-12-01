@@ -52,7 +52,12 @@ export async function POST(request: NextRequest) {
     const result = await grantStreamPoints({
       points: puntos,
       issuer: { platform: "discord", id: discordId ?? "discord" },
-      eventId: requestId ? `discord:${requestId}` : undefined,
+      // Un reintento con el mismo id no reparte dos veces. Si el bot no manda id,
+      // se deduplica igual: mismo emisor y misma cantidad en la misma ventana de
+      // 15 s es la misma lluvia.
+      eventId: requestId
+        ? `discord:${requestId}`
+        : `discord:auto:${discordId ?? "bot"}:${puntos}:${Math.floor(Date.now() / 15_000)}`,
     });
     if (!result.ok) {
       const refusal = MOTIVOS[result.reason];
