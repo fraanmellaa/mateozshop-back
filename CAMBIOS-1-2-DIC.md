@@ -10,7 +10,7 @@ Migraciones nuevas: **0061** y **0062** (más la lista inicial **0062b**). Las t
 - Chat: «Empate entre @a y @b: gana @c por sorteo».
 
 ## 2. Multicuentas (back ccd0832, front eb662bb)
-- Votar en «¿cuánto paga?» y apostar en Classic exige un mínimo de minutos vistos en total (`user_watch_days`). Ajuste `minWatchMinutes` en «Predicciones del directo»: 60 por defecto, 0 lo quita. Código `MIN_WATCH`, motivo `MINUTOS`. Está en `utils/accounts/watchTime.ts`.
+- Votar en «¿cuánto paga?» y apostar en Classic exige un mínimo de minutos vistos en total (`user_watch_days`). Ajuste `minWatchMinutes` en «Predicciones del directo»: 15 por defecto (antes 60), 0 lo quita. Código `MIN_WATCH`, motivo `MINUTOS`. Está en `utils/accounts/watchTime.ts`.
 - La IP (`user_ip_touch`) se apunta en segundo plano al entrar en la web (el front reenvía `x-client-ip`), en el login de la extensión y al votar o apostar desde la extensión.
 - La ficha del usuario en el panel enseña los minutos vistos y las IPs que comparte con otras cuentas.
 

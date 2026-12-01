@@ -27,7 +27,7 @@ export type StreamPredictionSettings = z.infer<typeof streamPredictionSettingsSc
 export const DEFAULT_STREAM_PREDICTION_SETTINGS: StreamPredictionSettings = {
   winnerPoints: 2500,
   maxPerStream: 2,
-  minWatchMinutes: 60,
+  minWatchMinutes: 15,
 };
 
 export const STREAM_PREDICTION_KINDS = ["options", "number"] as const;

@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 /**
  * Minutos de directo vistos en total (contra multicuentas): para votar en
  * «¿cuánto paga?» y apostar en las Classic hace falta haber acumulado los que
- * diga el ajuste `minWatchMinutes` (por defecto 60; 0 lo desactiva). Los
+ * diga el ajuste `minWatchMinutes` (por defecto 15; 0 lo desactiva). Los
  * minutos salen de `user_watch_days`, que suma uno por cada minuto pagado
  * viendo el directo.
  *

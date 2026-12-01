@@ -33,7 +33,7 @@ export const BANNED: Refusal = { motivo: "BANEADO", mensaje: "tu cuenta no puede
 export const ADULT_REQUIRED: Refusal = { motivo: "MAYOR_EDAD", mensaje: "confirma en la web que eres mayor de edad", status: 403 };
 /** Contra multicuentas: hace falta haber visto un mínimo de directo (ajuste del admin). */
 export function watchTimeRefusal(minutes: unknown): Refusal {
-  const n = Number(minutes) > 0 ? Math.round(Number(minutes)) : 60;
+  const n = Number(minutes) > 0 ? Math.round(Number(minutes)) : 15;
   return { motivo: "MINUTOS", mensaje: `necesitas haber visto ${fmt(n)} min de directo para participar`, status: 403 };
 }
 

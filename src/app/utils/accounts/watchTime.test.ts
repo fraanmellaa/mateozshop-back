@@ -66,8 +66,8 @@ describe("minutos vistos para votar y apostar (multicuentas)", () => {
     expect(await missingWatchMinutes(1, 60)).toBeNull();
   });
 
-  it("el mínimo sale del ajuste del admin (60 por defecto)", async () => {
-    expect(await getMinWatchMinutes()).toBe(60);
+  it("el mínimo sale del ajuste del admin (15 por defecto)", async () => {
+    expect(await getMinWatchMinutes()).toBe(15);
     resetWatchTimeCache();
     db.settings = { winnerPoints: 2500, maxPerStream: 2, minWatchMinutes: 120 };
     expect(await getMinWatchMinutes()).toBe(120);
