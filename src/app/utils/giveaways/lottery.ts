@@ -85,6 +85,15 @@ export const performGiveawayLottery = async (giveawayId: number, options: { forc
         .select("id");
       if (cutError) throw cutError;
       if (!cutRows?.length) throw new Error(`El sorteo ${giveawayId} ya ha sido procesado`);
+    } else {
+      // Ya terminado: una compra que empezó justo antes del final puede seguir
+      // en curso con la fila bloqueada. Esta escritura (no cambia nada) espera a
+      // que termine, así sus tickets entran en la lista que se lee después.
+      const { error: waitError } = await supabase
+        .from("giveaways")
+        .update({ end_at: giveaway.end_at })
+        .eq("id", giveawayId);
+      if (waitError) throw waitError;
     }
 
     const entries = await fetchAllRows<EntryRow>((from, to) =>
