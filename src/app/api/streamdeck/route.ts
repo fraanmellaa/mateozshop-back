@@ -10,7 +10,9 @@ export const maxDuration = 60;
 
 // Botones del Stream Deck: GET /api/streamdeck?puntos=50&key=STREAMDECK_KEY
 // Reparte esa cantidad a cada espectador que cumple la regla de presencia, igual
-// que `!lluvia 50` en el chat y con el mismo tope diario. Es un GET porque la
+// que `!lluvia 50` en el chat y con el mismo tope diario. El Stream Deck es del
+// streamer, así que funciona también sin directo (solo sale la animación: sin
+// directo no hay nadie sumando puntos). Es un GET porque la
 // acción «Sitio web» del Stream Deck no sabe hacer otra cosa.
 //
 // Respuesta: { ok: true, dados, personas, quedan_hoy } o { ok: false, motivo }.
@@ -39,7 +41,11 @@ export async function GET(request: NextRequest) {
   if (points < 1) return reply({ ok: false, motivo: MOTIVOS.INVALID_AMOUNT }, 400);
 
   try {
-    const result = await grantStreamPoints({ points, issuer: { platform: "streamdeck", id: "streamdeck" } });
+    const result = await grantStreamPoints({
+      points,
+      issuer: { platform: "streamdeck", id: "streamdeck" },
+      allowOffline: true,
+    });
     if (!result.ok) {
       return reply(
         { ok: false, motivo: MOTIVOS[result.reason], ...(typeof result.left === "number" ? { quedan_hoy: result.left } : {}) },
@@ -47,7 +53,7 @@ export async function GET(request: NextRequest) {
       );
     }
     // El mismo mensaje en el chat que con el comando (en segundo plano).
-    after(() => announceStreamPoints(result));
+    if (result.live) after(() => announceStreamPoints(result));
     return reply({ ok: true, dados: result.points, personas: result.recipients, quedan_hoy: result.left }, 200);
   } catch (error) {
     console.error("Error granting stream points:", error);

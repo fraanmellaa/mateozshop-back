@@ -38,6 +38,8 @@ describe("POST /api/discord/lluvia", () => {
   it("llama a la misma función de lluvia que el chat, el Stream Deck y el panel", async () => {
     const response = await post({ puntos: 200, discordId: "123456789012345678", requestId: "interaccion-0001" });
     expect(response.status).toBe(200);
+    // El bot de Discord (mods) no se salta el directo.
+    expect((grant.calls[0] as { allowOffline?: boolean }).allowOffline).toBeUndefined();
     expect(await response.json()).toEqual({ ok: true, dados: 200, personas: 87, quedan_hoy: 1800 });
     expect(grant.calls).toEqual([
       { points: 200, issuer: { platform: "discord", id: "123456789012345678" }, eventId: "discord:interaccion-0001" },

@@ -18,6 +18,12 @@ export type GrantStreamPointsInput = {
   issuer: { platform: "kick" | "twitch" | "streamdeck" | "discord"; id: string };
   /** Id del mensaje del webhook: un reintento con el mismo id no paga dos veces. */
   eventId?: string;
+  /**
+   * Solo cuando la lanza el propio streamer (Stream Deck, panel de admin o
+   * `!lluvia` del dueño del canal): no exige directo (migración 0055). Fuera de
+   * directo nadie está sumando puntos, así que solo sale la animación.
+   */
+  allowOffline?: boolean;
 };
 
 export type StreamPointsRefusal =
@@ -39,6 +45,8 @@ export type GrantStreamPointsResult =
       left: number;
       /** Animación del overlay y motivo en el libro de puntos. */
       kind: RainKind;
+      /** false si se lanzó sin directo (solo el streamer puede). */
+      live: boolean;
     }
   | { ok: false; reason: StreamPointsRefusal; left?: number };
 
@@ -49,6 +57,7 @@ type GrantRpc = {
   recipients?: number;
   points?: number;
   left?: number;
+  live?: boolean;
 };
 
 /**
@@ -56,8 +65,9 @@ type GrantRpc = {
  * entre quienes escribieron en el chat dentro de la ventana ANTERIOR al
  * reparto (una vez por usuario aunque esté en Kick y Twitch; sin baneados).
  * La cantidad es libre; el límite es el tope diario: la suma de lo repartido
- * en el día (hora de Andorra) no lo supera. Comprueba que hay directo. Todo
- * ocurre en una transacción SQL (economy_grant_stream_points, migración 0048).
+ * en el día (hora de Andorra) no lo supera. Comprueba que hay directo, salvo
+ * con `allowOffline` (solo el streamer, migración 0055). Todo ocurre en una
+ * transacción SQL (economy_grant_stream_points, migraciones 0048, 0054 y 0055).
  */
 export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<GrantStreamPointsResult> {
   const { streamPoints } = await getEconomySettings();
@@ -68,7 +78,7 @@ export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<
   // Durante el reinicio mensual no se reparte nada que el reinicio fuera a borrar.
   if (await isResetBlocking()) return { ok: false, reason: "DISABLED" };
 
-  const { data, error } = await getSupabaseAdmin().rpc("economy_grant_stream_points", {
+  const call = (allowOffline: boolean) => getSupabaseAdmin().rpc("economy_grant_stream_points", {
     p_points: input.points,
     p_daily_cap: streamPoints.dailyCap,
     p_window_seconds: streamPoints.windowMinutes * 60,
@@ -77,7 +87,15 @@ export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<
     p_issuer_platform: input.issuer.platform,
     p_issuer_id: input.issuer.id,
     p_event_id: input.eventId ?? null,
+    // Solo se manda cuando hace falta: así lo demás sigue funcionando aunque
+    // aún no esté aplicada la migración 0055.
+    ...(allowOffline ? { p_allow_offline: true } : {}),
   });
+  let { data, error } = await call(input.allowOffline === true);
+  // Sin la 0055 aplicada, la del streamer se lanza como siempre (solo en directo).
+  if (error && input.allowOffline && isMissingFunction(error, "economy_grant_stream_points")) {
+    ({ data, error } = await call(false));
+  }
   if (error) {
     if (isMissingFunction(error, "economy_grant_stream_points")) return { ok: false, reason: "MIGRATION_MISSING" };
     throw new Error(`economy_grant_stream_points failed: ${error.message || "unknown error"}`);
@@ -97,6 +115,7 @@ export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<
     recipients: result.recipients ?? 0,
     left: result.left ?? 0,
     kind: result.kind ?? "lluvia",
+    live: result.live !== false,
   };
 }
 

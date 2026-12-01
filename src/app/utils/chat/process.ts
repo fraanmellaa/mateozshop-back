@@ -104,6 +104,7 @@ export async function processChatMessage(message: ChatMessage): Promise<ChatOutc
     chatterId: message.chatterId,
     chatterName: message.chatterName,
     authorized: message.isStreamer || message.isModerator,
+    streamer: message.isStreamer,
     user: user ? { id: user.id, is_banned: user.is_banned } : null,
   };
   if (!user || user.is_banned) return { linked: Boolean(user), counted: false, command, context };

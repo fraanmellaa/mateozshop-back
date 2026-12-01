@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown,
   replies: [] as Array<{ platform: string; text: string; sinDirecto: boolean }>,
   rains: [] as unknown[],
+  grants: [] as Array<{ allowOffline?: boolean }>,
   rainResult: { ok: false, reason: "NOT_LIVE" } as unknown,
   bets: 0,
   votes: 0,
@@ -18,7 +19,12 @@ vi.mock("./bot", () => ({
   },
 }));
 vi.mock("./announce", () => ({ announceStreamPoints: async (result: unknown) => void state.rains.push(result) }));
-vi.mock("@/app/utils/economy/rain", () => ({ grantStreamPoints: async () => state.rainResult }));
+vi.mock("@/app/utils/economy/rain", () => ({
+  grantStreamPoints: async (input: { allowOffline?: boolean }) => {
+    state.grants.push(input);
+    return state.rainResult;
+  },
+}));
 vi.mock("@/app/utils/products", () => ({
   getProducts: async () => [
     { name: "GTA VI (PS5)", auction_status: "in_progress", auction_ends_at: Math.floor(Date.now() / 1000) + 245, current_bid: 7200, current_bidder_name: "alvaro_23", min_next_bid: 7500 },
@@ -74,6 +80,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     state.db = fake;
     state.replies = [];
     state.rains = [];
+    state.grants = [];
     state.rainResult = { ok: false, reason: "NOT_LIVE" };
     state.bets = 0;
     state.votes = 0;
@@ -120,13 +127,24 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(state.rains).toEqual([]);
   });
 
+  it("!lluvia de un mod no se salta el directo; la del streamer sí, y sin directo no se anuncia", async () => {
+    await say("!lluvia 20", someone({ authorized: true }));
+    expect(state.grants.at(-1)).toMatchObject({ allowOffline: false });
+
+    state.rainResult = { ok: true, points: 20, recipients: 0, left: 2000, kind: "lluvia", live: false };
+    await say("!lluvia 20", someone({ authorized: true, streamer: true }));
+    expect(state.grants.at(-1)).toMatchObject({ allowOffline: true });
+    expect(state.rains).toEqual([]);
+    expect(state.replies).toEqual([{ platform: "kick", text: "Las lluvias solo funcionan en directo", sinDirecto: true }]);
+  });
+
   it("!lluvia de quien no es el streamer ni un mod: se ignora sin contestar", async () => {
     await say("!lluvia 20", someone({ authorized: false }));
     expect(state.replies).toEqual([]);
   });
 
   it("con directo, !lluvia reparte y se anuncia (el anuncio va aparte y solo en directo)", async () => {
-    state.rainResult = { ok: true, points: 20, recipients: 12, left: 1980, kind: "lluvia" };
+    state.rainResult = { ok: true, points: 20, recipients: 12, left: 1980, kind: "lluvia", live: true };
     await say("!lluvia 20", someone({ authorized: true }));
     expect(state.rains).toHaveLength(1);
     expect(state.replies).toEqual([]);

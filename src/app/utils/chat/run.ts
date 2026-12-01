@@ -43,8 +43,10 @@ import { fmtClock, fmtInt, fmtNum } from "./format";
  * respuesta por persona cada 30 segundos, como mucho.
  *
  * Sin directo el bot solo contesta a las consultas (`!comandos`, `!puntos`,
- * `!top`, `!puja`, `!prediccion`) y a `!lluvia` con «Las lluvias solo
- * funcionan en directo». Lo que da o mueve puntos sigue siendo solo en directo.
+ * `!top`, `!puja`, `!prediccion`) y a `!lluvia` de un mod con «Las lluvias
+ * solo funcionan en directo». La `!lluvia` del propio streamer vale también sin
+ * directo (sale la animación, sin aviso). Lo demás que da o mueve puntos sigue
+ * siendo solo en directo.
  */
 export type ChatCommandContext = {
   platform: ChatPlatform;
@@ -53,6 +55,8 @@ export type ChatCommandContext = {
   chatterName: string;
   /** Streamer o moderador. */
   authorized: boolean;
+  /** El dueño del canal: sus `!lluvia` valen también sin directo. */
+  streamer?: boolean;
   /** Usuario de la tienda vinculado a ese chatter, si lo hay. */
   user: { id: number; is_banned: boolean } | null;
 };
@@ -264,8 +268,12 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
         points: command.points,
         issuer: { platform: context.platform, id: context.chatterId },
         eventId: `${context.platform}:${context.messageId}`,
+        allowOffline: context.streamer === true,
       });
-      if (result.ok) await announceStreamPoints(result);
+      // Sin directo (solo el streamer) sale la animación, sin aviso en el chat.
+      if (result.ok) {
+        if (result.live) await announceStreamPoints(result);
+      }
       // Sin directo se le dice (también sin directo, claro); el resto de rechazos solo pasan en directo.
       else if (result.reason === "NOT_LIVE") await reply(context, RAIN_REFUSALS.NOT_LIVE, QUERY);
       else await reply(context, `${who} ${RAIN_REFUSALS[result.reason]}`);

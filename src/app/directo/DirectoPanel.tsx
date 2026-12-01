@@ -852,11 +852,12 @@ function ClassicCard({ state, now, act, busy }: { state: DirectoState; now: numb
 
 // ───────────── Lluvias ─────────────
 
-function RainCard({ state, act, busy }: { state: DirectoState; act: Act; busy: boolean }) {
+function RainCard({ state, act, busy, admin }: { state: DirectoState; act: Act; busy: boolean; admin: boolean }) {
   const [text, setText] = useState("");
   const custom = /^\d{1,4}$/.test(text.trim()) ? Number(text.trim()) : null;
   const customOk = custom !== null && custom >= LLUVIA_MIN && custom <= LLUVIA_MAX;
-  const off = !state.directo.on;
+  // El admin (MateoZ) puede lanzarlas también sin directo; los mods, no.
+  const off = !state.directo.on && !admin;
   const left = Math.max(state.lluvias.tope - state.lluvias.dadoHoy, 0);
   const give = (puntos: number) => act("lluvia", { puntos }, `Lluvia de ${fmt(puntos)} pts lanzada`);
 
@@ -891,7 +892,13 @@ function RainCard({ state, act, busy }: { state: DirectoState; act: Act; busy: b
         </div>
         <p className="text-sm text-[#8a94a8]">
           Hoy: <b className="text-[#e9edf5]">{fmt(state.lluvias.dadoHoy)}</b> / {fmt(state.lluvias.tope)} por persona
-          {off ? " · Sin directo no se pueden lanzar" : left < 1 ? " · Tope diario alcanzado" : ""}
+          {off
+            ? " · Sin directo no se pueden lanzar"
+            : left < 1
+              ? " · Tope diario alcanzado"
+              : !state.directo.on
+                ? " · Sin directo: solo sale la animación, no cobra nadie"
+                : ""}
         </p>
       </div>
     </section>
@@ -1036,7 +1043,7 @@ export default function DirectoPanel({ yo }: { yo: Yo }) {
             <BonusCard state={state} now={now} act={act} busy={busy} />
             <div className="grid gap-4">
               <ClassicCard state={state} now={now} act={act} busy={busy} />
-              <RainCard state={state} act={act} busy={busy} />
+              <RainCard state={state} act={act} busy={busy} admin={yo.rol === "admin"} />
             </div>
           </div>
 
