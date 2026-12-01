@@ -312,7 +312,13 @@ function SlotSearch({ slot, onPick }: { slot: Slot | null; onPick: (slot: Slot |
 
 const bonusTitle = (slot: Slot | null) => (slot ? `¿Cuánto paga el bono de ${slot.nombre}?` : "¿Cuánto paga el bono?");
 
-function BonusForm({ act, busy }: { act: Act; busy: boolean }) {
+const PREMIOS_RAPIDOS = [1000, 2500, 5000, 10000];
+
+function BonusForm({ act, busy, defaultPrize }: { act: Act; busy: boolean; defaultPrize: number }) {
+  // Premio del ganador: viene con el de la última (o el de ajustes) y se puede cambiar.
+  const [prize, setPrize] = useState(String(defaultPrize));
+  const premio = parseNumber(prize);
+  const prizeValid = premio !== null && Number.isInteger(premio) && premio >= 100 && premio <= 50_000;
   const [slot, setSlot] = useState<Slot | null>(null);
   const [bet, setBet] = useState("");
   const [title, setTitle] = useState(bonusTitle(null));
@@ -325,7 +331,7 @@ function BonusForm({ act, busy }: { act: Act; busy: boolean }) {
     if (!edited) setTitle(bonusTitle(next));
   };
   const apuesta = bet.trim() === "" ? null : parseNumber(bet);
-  const valid = title.trim().length >= 3 && (bet.trim() === "" || (apuesta !== null && apuesta > 0));
+  const valid = prizeValid && title.trim().length >= 3 && (bet.trim() === "" || (apuesta !== null && apuesta > 0));
 
   return (
     <div className="grid gap-4">
@@ -364,6 +370,26 @@ function BonusForm({ act, busy }: { act: Act; busy: boolean }) {
         </div>
       </div>
       <div>
+        <label className={labelClass} htmlFor="bono-premio">
+          Premio (puntos)
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            id="bono-premio"
+            className={`${inputClass} w-32`}
+            inputMode="numeric"
+            value={prize}
+            onChange={(e) => setPrize(e.target.value)}
+          />
+          {PREMIOS_RAPIDOS.map((value) => (
+            <Btn key={value} onClick={() => setPrize(String(value))}>
+              {value.toLocaleString("es-ES")}
+            </Btn>
+          ))}
+        </div>
+        {!prizeValid && <p className="mt-1 text-xs text-[#ff4d6d]">Entre 100 y 50.000 puntos.</p>}
+      </div>
+      <div>
         <span className={labelClass}>Tiempo para votar</span>
         <Pills
           value={seconds}
@@ -383,7 +409,13 @@ function BonusForm({ act, busy }: { act: Act; busy: boolean }) {
         onClick={() =>
           act(
             "abrir-bono",
-            { titulo: title.trim(), segundos: seconds, ...(slot ? { slotId: slot.id } : {}), ...(apuesta ? { apuesta } : {}) },
+            {
+              titulo: title.trim(),
+              segundos: seconds,
+              ...(premio !== null ? { premio } : {}),
+              ...(slot ? { slotId: slot.id } : {}),
+              ...(apuesta ? { apuesta } : {}),
+            },
             "Predicción abierta"
           )
         }
@@ -478,7 +510,11 @@ function BonusCard({ state, now, act, busy }: { state: DirectoState; now: number
       <CardTitle icon={<Timer size={18} />}>¿Cuánto paga el bono?</CardTitle>
 
       {showForm ? (
-        <BonusForm act={act} busy={busy} />
+        <BonusForm
+          act={act}
+          busy={busy}
+          defaultPrize={state.bono.estado !== "nada" && state.bono.premio ? state.bono.premio : state.premioBono}
+        />
       ) : (
         <div className="grid gap-4">
           <div>

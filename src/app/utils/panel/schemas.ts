@@ -18,6 +18,8 @@ export const abrirBonoSchema = z.object({
   apuesta: slotFields.slotBet,
   /** Segundos para votar. 0 = se cierra a mano. */
   segundos: z.number().int().min(0).max(MAX_VOTE_SECONDS).default(DEFAULT_VOTE_SECONDS),
+  /** Puntos para el ganador. Sin él, los de los ajustes. */
+  premio: z.number().int().min(100, "El premio mínimo es 100 puntos").max(50_000, "El premio máximo es 50.000 puntos").optional(),
 });
 
 export const resultadoBonoSchema = z.object({

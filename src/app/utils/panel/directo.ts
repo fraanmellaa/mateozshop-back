@@ -17,6 +17,7 @@ import {
   STREAM_PREDICTION_MESSAGES,
   StreamPredictionError,
   getStreamOverlayPrediction,
+  getStreamPredictionSettings,
 } from "@/app/utils/streamPredictions";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -65,6 +66,8 @@ export type DirectoState = {
   /** Predicciones con puntos en marcha (abiertas o esperando resultado) y las resueltas hace poco. */
   apuestas: DirectoClassic[];
   plantillas: DirectoTemplate[];
+  /** Premio por defecto del «¿cuánto paga?» (ajustes). */
+  premioBono: number;
   /** La última Classic abierta (esté como esté), o null si no hay ninguna. */
   ultima: DirectoLastClassic | null;
   lluvias: { dadoHoy: number; tope: number };
@@ -91,13 +94,14 @@ export function lastClassic(
 }
 
 async function loadState(): Promise<DirectoState> {
-  const [live, bonus, classic, economy, given, acciones] = await Promise.all([
+  const [live, bonus, classic, economy, given, acciones, bonusSettings] = await Promise.all([
     getLivePlatforms().catch(() => ({ live: false, kick: false, twitch: false })),
     getStreamOverlayPrediction(RESULT_SECONDS),
     listClassicPredictionsForAdmin(),
     getEconomySettings(),
     rainToday(),
     listPanelActions(20),
+    getStreamPredictionSettings(),
   ]);
   const ahora = Math.floor(Date.now() / 1000);
   // A las de temporizador que ya han agotado su tiempo se les cierran las apuestas (y se avisa).
@@ -133,6 +137,7 @@ async function loadState(): Promise<DirectoState> {
     bono: { ...bonusOverlay(bonus), terminaEn: bonus && bonus.status === "open" ? bonus.closesAt : null },
     apuestas,
     ultima: lastClassic(classic.items),
+    premioBono: bonusSettings.winnerPoints,
     plantillas: classic.templates
       .filter((template) => template.isActive)
       .map((template) => ({ id: template.id, titulo: template.title, opciones: template.options })),

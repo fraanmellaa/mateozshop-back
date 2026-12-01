@@ -306,7 +306,7 @@ export async function getCurrentStreamPrediction(
 export async function createStreamPrediction(
   input: CreateStreamPredictionInput,
   admin: string,
-  options: { allowOffline?: boolean } = {}
+  options: { allowOffline?: boolean; winnerPoints?: number } = {}
 ): Promise<{ id: number }> {
   const settings = await getStreamPredictionSettings();
   if (settings.maxPerStream < 1) throw new StreamPredictionError("DISABLED", 409);
@@ -316,7 +316,8 @@ export async function createStreamPrediction(
       p_question: input.question,
       p_kind: input.kind,
       p_options: input.kind === "options" ? (input.options ?? []) : null,
-      p_winner_points: settings.winnerPoints,
+      // El premio de esta predicción (panel del directo) o, si no, el de los ajustes.
+      p_winner_points: options.winnerPoints ?? settings.winnerPoints,
       p_max_per_stream: settings.maxPerStream,
       p_admin: admin,
       // Solo se manda cuando hace falta: así lo demás sigue funcionando aunque

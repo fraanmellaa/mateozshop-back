@@ -41,4 +41,11 @@ describe("abrir un «¿cuánto paga?» sin directo", () => {
     withMigration = false;
     await expect(createStreamPrediction(input, "admin", { allowOffline: true })).rejects.toMatchObject({ code: "NOT_LIVE" });
   });
+
+  it("el premio elegido en el panel sustituye al de los ajustes", async () => {
+    await createStreamPrediction(input, "admin", { allowOffline: true, winnerPoints: 5000 });
+    await createStreamPrediction(input, "admin", { allowOffline: true });
+    const points = fake.calls.filter((call) => call.fn === "stream_prediction_create").map((call) => call.args.p_winner_points);
+    expect(points).toEqual([5000, 2500]);
+  });
 });
