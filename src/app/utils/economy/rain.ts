@@ -14,8 +14,8 @@ import { getEconomySettings } from "./settings";
 export type GrantStreamPointsInput = {
   /** Puntos por persona que se piden. Si no caben en el tope diario, se da lo que queda. */
   points: number;
-  /** Quién lo lanza: el chat de Kick o Twitch (id del emisor) o el Stream Deck. */
-  issuer: { platform: "kick" | "twitch" | "streamdeck"; id: string };
+  /** Quién lo lanza: el chat de Kick o Twitch (id del emisor), el Stream Deck, el panel del directo o el bot de Discord. */
+  issuer: { platform: "kick" | "twitch" | "streamdeck" | "discord"; id: string };
   /** Id del mensaje del webhook: un reintento con el mismo id no paga dos veces. */
   eventId?: string;
 };
