@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { isNewsSlug, NewsInput, slugify } from "./schema";
+import { isPastLastPage } from "@/lib/supabase/range";
 
 /** Lo que ve la web en el listado (sin el cuerpo, para no cargar de más). */
 export interface PublicNewsItem {
@@ -48,6 +49,8 @@ export async function getPublishedNews(page: number) {
     .order("id", { ascending: false })
     .range(from, from + NEWS_PAGE_SIZE - 1);
 
+  // Página más allá del final: vacía.
+  if (isPastLastPage(error)) return { result: [], page, pageSize: NEWS_PAGE_SIZE, total: from, hasMore: false };
   if (error) throw error;
   const result = (data ?? []) as unknown as PublicNewsItem[];
   const total = count ?? result.length;

@@ -5,6 +5,7 @@ import {
   PredictionSettings,
   predictionSettingsSchema,
 } from "./schema";
+import { isPastLastPage } from "@/lib/supabase/range";
 
 export interface PublicPrediction {
   id: number;
@@ -62,6 +63,8 @@ export async function getPublishedPredictions(page: number) {
     .order("id", { ascending: false })
     .range(from, from + PREDICTIONS_PAGE_SIZE - 1);
 
+  // Página más allá del final: vacía.
+  if (isPastLastPage(error)) return { result: [], page, pageSize: PREDICTIONS_PAGE_SIZE, total: from, hasMore: false };
   if (error) throw error;
   const result = ((data ?? []) as unknown as Row[]).map(normalize);
   const total = count ?? result.length;
