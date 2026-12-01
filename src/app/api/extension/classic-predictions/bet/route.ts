@@ -39,6 +39,7 @@ export async function POST(request: NextRequest) {
       amount,
       requestId,
       option: optionOf(parsed.data) ?? 0,
+      origin: "web",
     });
     // Los puntos ya están cobrados: si la lectura de después falla, no se
     // responde con error (el cliente repintaría con el siguiente sondeo).

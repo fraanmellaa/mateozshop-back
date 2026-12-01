@@ -8,8 +8,10 @@ const ERROR_TTL_MS = 15_000;
 let cache: { live: boolean; expiresAt: number } | null = null;
 let inFlight: Promise<boolean> | null = null;
 
-/** Lectura directa (sin caché). Lanza si la API de Kick falla: el estado del directo distingue "no está" de "no sé". */
-export async function fetchLiveStatus(): Promise<boolean> {
+export type LiveInfo = { live: boolean; title: string | null };
+
+/** Lectura directa (sin caché), con el título del directo. Lanza si la API de Kick falla: el estado del directo distingue "no está" de "no sé". */
+export async function fetchLiveInfo(): Promise<LiveInfo> {
   const broadcasterId = requireEnv("KICK_BROADCASTER_USER_ID");
   const token = await getAppAccessToken();
 
@@ -27,7 +29,14 @@ export async function fetchLiveStatus(): Promise<boolean> {
   }
 
   const body = await res.json();
-  return body?.data?.[0]?.stream?.is_live === true;
+  const channel = body?.data?.[0];
+  const title = typeof channel?.stream_title === "string" ? channel.stream_title.trim() : "";
+  return { live: channel?.stream?.is_live === true, title: title || null };
+}
+
+/** Lectura directa (sin caché). Lanza si la API de Kick falla. */
+export async function fetchLiveStatus(): Promise<boolean> {
+  return (await fetchLiveInfo()).live;
 }
 
 /**

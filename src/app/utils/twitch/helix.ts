@@ -62,12 +62,19 @@ export async function helixAppFetch(path: string, init: RequestInit = {}): Promi
   return call();
 }
 
-/** ¿Está el canal en directo en Twitch? Lanza si la API falla. */
-export async function fetchTwitchLive(): Promise<boolean> {
+/** ¿Está el canal en directo en Twitch?, con el título del directo. Lanza si la API falla. */
+export async function fetchTwitchLiveInfo(): Promise<{ live: boolean; title: string | null }> {
   const broadcasterId = requireEnv("TWITCH_BROADCASTER_ID");
   const res = await helixAppFetch(`/streams?user_id=${encodeURIComponent(broadcasterId)}`);
   if (!res.ok) throw new Error(`Twitch streams request failed (${res.status})`);
 
   const body = await res.json();
-  return body?.data?.[0]?.type === "live";
+  const stream = body?.data?.[0];
+  const title = typeof stream?.title === "string" ? stream.title.trim() : "";
+  return { live: stream?.type === "live", title: title || null };
+}
+
+/** ¿Está el canal en directo en Twitch? Lanza si la API falla. */
+export async function fetchTwitchLive(): Promise<boolean> {
+  return (await fetchTwitchLiveInfo()).live;
 }

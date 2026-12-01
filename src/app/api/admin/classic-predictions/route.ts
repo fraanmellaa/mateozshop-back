@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
-import { createClassicPrediction, listClassicPredictionsForAdmin } from "@/app/utils/classicPredictions";
+import { createClassicPrediction, emitBetEvent, listClassicPredictionsForAdmin } from "@/app/utils/classicPredictions";
 import { createClassicPredictionSchema } from "@/app/utils/classicPredictions/schema";
 
 import { fail, invalid } from "./shared";
@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const created = await createClassicPrediction(parsed.data, admin.username);
+    after(() => emitBetEvent(created.id)); // aviso al bot de Discord
     return NextResponse.json({ success: true, data: created }, { status: 201 });
   } catch (error) {
     return fail(error, "Error creating classic prediction");

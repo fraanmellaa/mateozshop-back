@@ -1,8 +1,12 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
+import { betEvent } from "@/app/utils/overlays";
+import { addStreamEvent } from "@/app/utils/streamEvents";
 
 import {
+  type BetOrigin,
   CLASSIC_MAX_OPTIONS,
+  toBetOrigin,
   type ClassicLockMode,
   type ClassicSide,
   type ClassicTemplateInput,
@@ -47,6 +51,9 @@ export type PredictionSlot = {
   bet: number | null;
 };
 
+/** Una jugada de las últimas (overlay de apuestas): quién, desde dónde, a qué opción y cuánto. */
+export type ClassicRecentBet = { id: number; name: string; origin: BetOrigin; option: number; amount: number };
+
 /** Una predicción tal como la devuelven las lecturas SQL. */
 export type ClassicPrediction = {
   id: number;
@@ -56,6 +63,8 @@ export type ClassicPrediction = {
   /** Posición de la opción ganadora, o null si aún no hay resultado. */
   winnerIndex: number | null;
   slot: PredictionSlot | null;
+  /** Las 10 últimas jugadas, de la más nueva a la más vieja (solo en la lectura del overlay, migración 0051). */
+  recentBets?: ClassicRecentBet[];
   // Lo de cuando solo había dos opciones: se sigue mandando a la extensión ya instalada.
   optionA: string;
   optionB: string;
@@ -218,6 +227,24 @@ async function rpcWithLegacy<T>(
   }
 }
 
+/**
+ * Jugada con su origen (migración 0051). Si la 0051 aún no está, se juega igual
+ * sin apuntar el origen; y si tampoco está la 0049, con la función de antes.
+ */
+async function rpcWithOrigin<T>(
+  fn: string,
+  args: Record<string, unknown>,
+  origin: BetOrigin,
+  legacy: { fn: string; args: Record<string, unknown> } | null
+): Promise<T> {
+  try {
+    return await rpc<T>(fn, { ...args, p_origin: origin });
+  } catch (error) {
+    if (!isNotAvailable(error)) throw error;
+    return rpcWithLegacy<T>(fn, args, legacy);
+  }
+}
+
 const sideOf = (option: number) => String.fromCharCode(97 + option) as ClassicSide;
 
 // ───────────── directo: predicciones de serie ─────────────
@@ -228,12 +255,24 @@ const sideOf = (option: number) => String.fromCharCode(97 + option) as ClassicSi
  * lanza: un fallo aquí no puede tumbar a quien la llama.
  */
 export async function syncClassicPredictions(): Promise<number> {
+  let opened = 0;
   try {
-    return Number(await rpc<number>("classic_prediction_sync")) || 0;
+    opened = Number(await rpc<number>("classic_prediction_sync")) || 0;
   } catch (error) {
     if (!isNotAvailable(error)) console.error("[CLASSIC] No se pudieron abrir las predicciones de serie:", error);
     return 0;
   }
+  if (opened > 0) {
+    // Las recién abiertas son las últimas: se avisa al bot de Discord de cada una.
+    const { data } = await getSupabaseAdmin()
+      .from("classic_predictions")
+      .select("id")
+      .eq("status", "open")
+      .order("id", { ascending: false })
+      .limit(opened);
+    for (const row of (data ?? []).reverse()) await emitBetEvent(Number(row.id));
+  }
+  return opened;
 }
 
 // ───────────── lecturas ─────────────
@@ -275,6 +314,17 @@ export function normalizeClassic<T extends ClassicPrediction>(row: T): T {
     options,
     winnerIndex,
     slot: normalizeSlot(row.slot),
+    ...(Array.isArray(row.recentBets)
+      ? {
+          recentBets: row.recentBets.map((bet) => ({
+            id: Number(bet.id),
+            name: String(bet.name ?? ""),
+            origin: toBetOrigin(bet.origin),
+            option: Number(bet.option) || 0,
+            amount: Number(bet.amount) || 0,
+          })),
+        }
+      : {}),
     poolA,
     poolB,
     paidTotal: Number(row.paidTotal) || 0,
@@ -504,12 +554,13 @@ export async function cancelOpenClassicPredictions(reason = "monthly_reset"): Pr
 /**
  * Pone puntos a una opción (se descuentan al momento). La primera jugada fija
  * la opción; después solo se puede añadir a la misma. El baneo, el saldo y si
- * la votación sigue abierta los comprueba la función SQL.
+ * la votación sigue abierta los comprueba la función SQL. `origin` dice desde
+ * dónde se juega (se enseña en el overlay).
  */
 export async function betClassicPrediction(
   userId: number,
   /** `option`: posición de la opción (0 = A). */
-  input: { predictionId: number; option: number; amount: number; requestId: string }
+  input: { predictionId: number; option: number; amount: number; requestId: string; origin?: BetOrigin }
 ): Promise<{ balance: number }> {
   if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
 
@@ -519,38 +570,40 @@ export async function betClassicPrediction(
     p_amount: input.amount,
     p_request_id: input.requestId,
   };
-  const data = await rpcWithLegacy<{ balance: number }>(
+  const data = await rpcWithOrigin<{ balance: number }>(
     "classic_prediction_bet_option",
     { ...common, p_option: input.option, p_all: false },
+    input.origin ?? "web",
     input.option <= 1 ? { fn: "classic_prediction_bet", args: { ...common, p_side: sideOf(input.option) } } : null
   );
   return { balance: Number(data.balance) || 0 };
 }
 
-export type ChatBetResult = {
+export type OpenBetResult = {
   predictionId: number;
   option: number;
-  /** Lo que ha puesto con este mensaje y lo que lleva en total. */
+  /** Lo que ha puesto con esta jugada y lo que lleva en total. */
   added: number;
   amount: number;
   balance: number;
-  /** El mismo mensaje del chat llegó dos veces: no se ha cobrado otra vez. */
+  /** La misma petición llegó dos veces: no se ha cobrado otra vez. */
   duplicate: boolean;
 };
 
 /**
- * Jugada desde el chat (`!bet A 500`, `!bet A all`): va a la última predicción
- * abierta en la que aún se puede jugar. Mismas reglas que desde la extensión.
- * `requestId` sale del id del mensaje del chat: un reintento no cobra dos veces.
- * Con `all` se pone todo el saldo (como mucho, hasta el máximo de la predicción).
+ * Jugada sin decir a qué predicción (`!bet A 500` en el chat, el bot de
+ * Discord): va a la última abierta en la que aún se puede jugar. Mismas reglas
+ * que desde la extensión. `requestId` sale del id del mensaje o de la
+ * interacción: un reintento no cobra dos veces. Con `all` se pone todo el saldo
+ * (como mucho, hasta el máximo de la predicción).
  */
-export async function betClassicFromChat(
+export async function betOpenClassicPrediction(
   userId: number,
-  input: { option: number; amount: number | null; all: boolean; requestId: string }
-): Promise<ChatBetResult> {
+  input: { option: number; amount: number | null; all: boolean; requestId: string; origin: BetOrigin }
+): Promise<OpenBetResult> {
   if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
 
-  const data = await rpcWithLegacy<Record<string, unknown>>(
+  const data = await rpcWithOrigin<Record<string, unknown>>(
     "classic_prediction_chat_bet",
     {
       p_user_id: userId,
@@ -559,6 +612,7 @@ export async function betClassicFromChat(
       p_request_id: input.requestId,
       p_all: input.all,
     },
+    input.origin,
     null
   );
   return {
@@ -576,15 +630,32 @@ export async function betClassicFromChat(
 /**
  * La predicción que enseña el overlay de apuestas: en la que se puede jugar
  * ahora; si no hay, la última resuelta (durante `resultSeconds`); si no, la que
- * espera resultado. null si no hay ninguna o falta la migración 0049.
+ * espera resultado. Con `id`, esa predicción esté como esté (migración 0051).
+ * null si no hay ninguna o falta la migración.
  */
-export async function getClassicOverlayPrediction(resultSeconds = 60): Promise<ClassicPrediction | null> {
+export async function getClassicOverlayPrediction(resultSeconds = 60, id?: number): Promise<ClassicPrediction | null> {
   try {
-    const row = await rpc<ClassicPrediction | null>("classic_prediction_overlay", { p_result_seconds: resultSeconds });
+    const row = await rpc<ClassicPrediction | null>("classic_prediction_overlay", {
+      p_result_seconds: resultSeconds,
+      ...(id === undefined ? {} : { p_id: id }),
+    });
     return row ? normalizeClassic(row) : null;
   } catch (error) {
     if (isNotAvailable(error)) return null;
     throw error;
+  }
+}
+
+/**
+ * Apunta el evento `apuesta` para el bot de Discord con la predicción tal como
+ * está ahora (al abrirla, cerrarla, resolverla o anularla). Nunca lanza.
+ */
+export async function emitBetEvent(id: number): Promise<void> {
+  try {
+    const prediction = await getClassicOverlayPrediction(60, id);
+    if (prediction) await addStreamEvent("apuesta", betEvent(prediction));
+  } catch (error) {
+    console.error(`[EVENTS] no se pudo apuntar el evento de la predicción ${id}:`, error);
   }
 }
 

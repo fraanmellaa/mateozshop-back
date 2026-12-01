@@ -6,6 +6,7 @@ import { announceInChat } from "@/app/utils/chat/bot";
 import {
   cancelStreamPrediction,
   closeStreamPrediction,
+  emitBonusEvent,
   getStreamOverlayPrediction,
   resolveStreamPrediction,
   STREAM_PREDICTION_MESSAGES,
@@ -17,13 +18,14 @@ type Params = { params: Promise<{ id: string }> };
 
 // Acciones sobre una predicción del directo: cerrar la votación, poner el
 // resultado (elige al ganador y le paga) o anularla. El cierre y el resultado
-// de las de número («¿cuánto paga?») se avisan en el chat, en segundo plano.
+// de las de número («¿cuánto paga?») se avisan en el chat, en segundo plano, y
+// cada cambio se apunta para el bot de Discord.
 
 /** La predicción tal como la enseña el overlay, solo si es esta (las de opciones no van por el chat). */
 async function overlayOf(id: number) {
-  const prediction = await getStreamOverlayPrediction().catch(() => null);
-  return prediction && prediction.id === id ? prediction : null;
+  return getStreamOverlayPrediction(60, id).catch(() => null);
 }
+
 export async function POST(request: NextRequest, { params }: Params) {
   if (!(await requireAdmin())) return adminUnauthorized();
 
@@ -46,6 +48,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (action.action === "close") {
       await closeStreamPrediction(id);
       after(async () => {
+        await emitBonusEvent(id);
         const prediction = await overlayOf(id);
         if (prediction?.status === "closed") await announceInChat(streamClosedText(prediction.votes));
       });
@@ -53,10 +56,12 @@ export async function POST(request: NextRequest, { params }: Params) {
     }
     if (action.action === "cancel") {
       await cancelStreamPrediction(id);
+      after(() => emitBonusEvent(id));
       return NextResponse.json({ success: true });
     }
     const result = await resolveStreamPrediction(id, { option: action.option, number: action.number });
     after(async () => {
+      await emitBonusEvent(id);
       const prediction = await overlayOf(id);
       if (prediction?.status === "resolved" && prediction.result !== null) {
         await announceInChat(

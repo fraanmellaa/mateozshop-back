@@ -1,11 +1,12 @@
 import type { ClassicPrediction, PredictionSlot } from "@/app/utils/classicPredictions";
-import { classicLetter } from "@/app/utils/classicPredictions/schema";
+import { type BetOrigin, classicLetter } from "@/app/utils/classicPredictions/schema";
 import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
 
 /**
- * Lo que leen los overlays de OBS (public/overlay/apuestas.html y bono.html).
- * Los nombres de los campos van en español porque así los esperan esas páginas.
- * Módulo puro: convierte lo que devuelve la base de datos.
+ * Lo que leen los overlays de OBS (public/overlay/apuestas.html y bono.html) y
+ * el bot de Discord (`/api/discord/estado` y los eventos `apuesta` y `bono`).
+ * Los nombres de los campos van en español porque así los esperan. Módulo
+ * puro: convierte lo que devuelve la base de datos.
  */
 
 type OverlaySlot = { nombre: string; proveedor: string; imagen: string; apuesta: number | null } | null;
@@ -13,8 +14,12 @@ type OverlaySlot = { nombre: string; proveedor: string; imagen: string; apuesta:
 const slotOf = (slot: PredictionSlot | null): OverlaySlot =>
   slot ? { nombre: slot.name, proveedor: slot.provider, imagen: slot.image ?? "", apuesta: slot.bet } : null;
 
+const iso = (seconds: number | null | undefined) => (seconds ? new Date(seconds * 1000).toISOString() : null);
+
 export type BetOverlay = {
   estado: "abierta" | "cerrada" | "resultado" | "nada";
+  /** Id de la predicción (lo usa el bot de Discord). */
+  id?: number;
   titulo?: string;
   /** Fin de la votación (ISO) si va con temporizador; si no, null. */
   termina_en?: string | null;
@@ -23,6 +28,8 @@ export type BetOverlay = {
   /** Letra de la opción ganadora, o null si aún no hay resultado. */
   ganadora?: string | null;
   opciones?: Array<{ letra: string; texto: string; puntos: number }>;
+  /** Las 10 últimas jugadas, de la más nueva a la más vieja. */
+  ultimas?: Array<{ id: number; nombre: string; origen: BetOrigin; letra: string; puntos: number }>;
   slot?: OverlaySlot;
 };
 
@@ -32,11 +39,9 @@ export function betOverlay(prediction: ClassicPrediction | null): BetOverlay {
   const estado = prediction.status === "resolved" ? "resultado" : prediction.votable ? "abierta" : "cerrada";
   return {
     estado,
+    id: prediction.id,
     titulo: prediction.title,
-    termina_en:
-      estado === "abierta" && prediction.lockMode === "timer" && prediction.locksAt
-        ? new Date(prediction.locksAt * 1000).toISOString()
-        : null,
+    termina_en: estado === "abierta" && prediction.lockMode === "timer" ? iso(prediction.locksAt) : null,
     participantes: prediction.options.reduce((sum, option) => sum + option.bettors, 0),
     total: prediction.options.reduce((sum, option) => sum + option.pool, 0),
     ganadora: prediction.winnerIndex === null ? null : classicLetter(prediction.winnerIndex),
@@ -45,19 +50,40 @@ export function betOverlay(prediction: ClassicPrediction | null): BetOverlay {
       texto: option.text,
       puntos: option.pool,
     })),
+    ultimas: (prediction.recentBets ?? []).map((bet) => ({
+      id: bet.id,
+      nombre: bet.name,
+      origen: bet.origin,
+      letra: classicLetter(bet.option),
+      puntos: bet.amount,
+    })),
     slot: slotOf(prediction.slot),
   };
 }
 
+/** Una predicción anulada, en los eventos de Discord (los overlays no la enseñan). */
+export type CancelledEvent = { estado: "anulada"; id: number; titulo: string };
+
+/** Lo que va en el evento `apuesta`: lo mismo que el overlay; si se anuló, `estado: "anulada"`. */
+export function betEvent(prediction: ClassicPrediction): BetOverlay | CancelledEvent {
+  return prediction.status === "cancelled"
+    ? { estado: "anulada", id: prediction.id, titulo: prediction.title }
+    : betOverlay(prediction);
+}
+
 export type BonusOverlay = {
   estado: "abierta" | "cerrada" | "resultado" | "nada";
+  /** Id de la predicción (lo usa el bot de Discord). */
+  id?: number;
   titulo?: string;
   unidad?: string;
+  /** Fin del tiempo para votar (ISO) mientras está abierta; null si se cierra a mano. */
+  termina_en?: string | null;
   participantes?: number;
   premio?: number;
   mediana?: number | null;
   /** Los 10 últimos votos, del más nuevo al más viejo. */
-  ultimos?: Array<{ id: number; nombre: string; numero: number }>;
+  ultimos?: Array<{ id: number; nombre: string; numero: number; origen: BetOrigin }>;
   resultado?: number | null;
   ganador?: { nombre: string; numero: number } | null;
   /** Los 5 más cerca, al resolver. */
@@ -67,21 +93,35 @@ export type BonusOverlay = {
 
 /** Overlay «¿Cuánto paga el bono?» (predicción del directo de tipo número). */
 export function bonusOverlay(prediction: StreamOverlayPrediction | null): BonusOverlay {
-  if (!prediction) return { estado: "nada" };
+  if (!prediction || prediction.status === "cancelled") return { estado: "nada" };
   const estado = prediction.status === "resolved" ? "resultado" : prediction.status === "open" ? "abierta" : "cerrada";
   return {
     estado,
+    id: prediction.id,
     titulo: prediction.question,
     unidad: prediction.unit,
+    termina_en: estado === "abierta" ? iso(prediction.closesAt) : null,
     participantes: prediction.votes,
     premio: prediction.winnerPoints,
     mediana: prediction.median,
-    ultimos: prediction.recent.map((vote) => ({ id: vote.id, nombre: vote.name, numero: vote.number })),
+    ultimos: prediction.recent.map((vote) => ({
+      id: vote.id,
+      nombre: vote.name,
+      numero: vote.number,
+      origen: vote.origin,
+    })),
     resultado: prediction.result,
     ganador: prediction.winner ? { nombre: prediction.winner.name, numero: prediction.winner.number } : null,
     cercanos: prediction.closest.map((vote) => ({ nombre: vote.name, numero: vote.number })),
     slot: slotOf(prediction.slot),
   };
+}
+
+/** Lo que va en el evento `bono`: lo mismo que el overlay; si se anuló, `estado: "anulada"`. */
+export function bonusEvent(prediction: StreamOverlayPrediction): BonusOverlay | CancelledEvent {
+  return prediction.status === "cancelled"
+    ? { estado: "anulada", id: prediction.id, titulo: prediction.question }
+    : bonusOverlay(prediction);
 }
 
 /**

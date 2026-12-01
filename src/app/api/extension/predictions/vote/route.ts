@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     assertAdult(user);
 
     const { predictionId, option, number } = parsed.data;
-    await voteStreamPrediction(user.id, predictionId, { option, number });
+    await voteStreamPrediction(user.id, { predictionId, option, number }, "web");
     return extensionOk({ prediction: await getCurrentStreamPrediction(user.id) });
   } catch (error) {
     if (error instanceof StreamPredictionError) return extensionError(error.code, error.status);

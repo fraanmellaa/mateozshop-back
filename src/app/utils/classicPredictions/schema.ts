@@ -25,6 +25,12 @@ export const classicLetter = (index: number): string => CLASSIC_LETTERS[index] ?
 /** Posición (0–5) de una letra, o -1 si no es una letra de opción. */
 export const classicIndexOfLetter = (letter: string): number => SIDES.indexOf(letter.trim().toLowerCase() as ClassicSide);
 
+/** Desde dónde se juega o se vota: chat de Kick, chat de Twitch, extensión/web o el bot de Discord. */
+export const BET_ORIGINS = ["kick", "twitch", "web", "discord"] as const;
+export type BetOrigin = (typeof BET_ORIGINS)[number];
+export const toBetOrigin = (value: unknown): BetOrigin =>
+  (BET_ORIGINS as readonly unknown[]).includes(value) ? (value as BetOrigin) : "web";
+
 export const CLASSIC_DEFAULT_MIN_BET = 10;
 export const CLASSIC_DEFAULT_MAX_BET = 100_000;
 export const CLASSIC_MAX_BET_LIMIT = 100_000_000;

@@ -19,7 +19,9 @@ import {
 import SlotPicker, { NO_SLOT, type SlotChoice, slotPayload } from "../components/predictions/SlotPicker";
 import type { AdminStreamPrediction } from "../utils/streamPredictions";
 import {
+  DEFAULT_VOTE_SECONDS,
   MAX_OPTIONS,
+  MAX_VOTE_SECONDS,
   type StreamPredictionKind,
   type StreamPredictionSettings,
   type StreamPredictionUnit,
@@ -44,6 +46,9 @@ const fmtDate = (seconds: number | null) =>
         timeStyle: "short",
       })
     : "-";
+
+const fmtTime = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleTimeString("es-ES", { timeZone: "Europe/Andorra" });
 
 // Con punto de millar también en los números de cuatro cifras (2.500).
 const fmtNumber = (value: number) =>
@@ -92,6 +97,10 @@ export default function PageBody({
   // Solo en las de número: en qué se mide (€ o x) y de qué bono va.
   const [unit, setUnit] = useState<StreamPredictionUnit>("€");
   const [slot, setSlot] = useState<SlotChoice>(NO_SLOT);
+  // Segundos para votar: pasados, se cierra sola. Vacío o 0 = se cierra a mano.
+  const [voteSeconds, setVoteSeconds] = useState(String(DEFAULT_VOTE_SECONDS));
+  const seconds = voteSeconds.trim() === "" ? 0 : Number(voteSeconds);
+  const secondsOk = Number.isInteger(seconds) && seconds >= 0 && seconds <= MAX_VOTE_SECONDS;
 
   // Resultado que se está escribiendo, por predicción
   const [results, setResults] = useState<Record<number, string>>({});
@@ -127,6 +136,7 @@ export default function PageBody({
           kind,
           ...(kind === "options" ? { options: options.map((o) => o.trim()).filter(Boolean) } : { unit }),
           ...slotPayload(slot),
+          voteSeconds: seconds,
         }),
       "No se ha abierto la predicción",
       () => {
@@ -305,8 +315,22 @@ export default function PageBody({
             </div>
           )}
           <SlotPicker value={slot} onChange={setSlot} onUseAsTitle={setQuestion} />
+          <div className="grid gap-1.5">
+            <Label htmlFor="sp-seconds">Tiempo para votar (segundos)</Label>
+            <Input
+              id="sp-seconds"
+              className="w-40"
+              inputMode="numeric"
+              value={voteSeconds}
+              onChange={(e) => setVoteSeconds(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
+              aria-invalid={!secondsOk}
+            />
+            <p className="text-xs text-muted-foreground">
+              Pasado ese tiempo la votación se cierra sola. Vacío o 0: la cierras tú a mano.
+            </p>
+          </div>
           <div>
-            <Button disabled={busy || question.trim().length < 3} onClick={create}>
+            <Button disabled={busy || question.trim().length < 3 || !secondsOk} onClick={create}>
               Abrir predicción
             </Button>
           </div>
@@ -338,6 +362,7 @@ export default function PageBody({
                       <span className="block text-xs font-normal text-muted-foreground">
                         {p.kind === "options" ? p.options.join(" · ") : `Número (${p.unit})`} · {fmtNumber(p.winnerPoints)} puntos
                         {p.slot ? ` · Bono: ${p.slot.name}${p.slot.bet ? ` (${fmtNumber(p.slot.bet)} €)` : ""}` : ""}
+                        {p.status === "open" && p.closesAt ? ` · Se cierra sola a las ${fmtTime(p.closesAt)}` : ""}
                       </span>
                     </TableCell>
                     <TableCell>

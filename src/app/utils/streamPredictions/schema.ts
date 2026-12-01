@@ -31,6 +31,10 @@ export type StreamPredictionKind = (typeof STREAM_PREDICTION_KINDS)[number];
 export const STREAM_PREDICTION_UNITS = ["€", "x"] as const;
 export type StreamPredictionUnit = (typeof STREAM_PREDICTION_UNITS)[number];
 
+/** Tiempo para votar por defecto, en segundos, y el máximo. 0 = se cierra a mano. */
+export const DEFAULT_VOTE_SECONDS = 60;
+export const MAX_VOTE_SECONDS = 86_400;
+
 export const MAX_OPTIONS = 6;
 const NUMBER_LIMIT = 999_999_999;
 
@@ -50,6 +54,8 @@ export const createStreamPredictionSchema = z
     options: z.array(z.string().trim().min(1).max(60)).max(MAX_OPTIONS).optional(),
     /** Unidad del número (por defecto €, que es como se hacen estas predicciones). */
     unit: z.enum(STREAM_PREDICTION_UNITS).optional(),
+    /** Segundos para votar: pasados, la votación se cierra sola. Sin él o 0: se cierra a mano. */
+    voteSeconds: int(0, MAX_VOTE_SECONDS).nullish(),
     ...slotFields,
   })
   .superRefine((value, ctx) => {

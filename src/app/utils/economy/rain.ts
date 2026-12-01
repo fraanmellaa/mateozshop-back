@@ -1,4 +1,5 @@
 import { isMissingFunction } from "@/app/utils/products/currency";
+import { addStreamEvent } from "@/app/utils/streamEvents";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { isResetBlocking } from "./monthly";
@@ -84,6 +85,12 @@ export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<
 
   const result = data as GrantRpc;
   if (!result.ok) return { ok: false, reason: result.reason ?? "NOT_LIVE", left: result.left };
+  // Aviso al bot de Discord (nunca lanza).
+  await addStreamEvent("lluvia", {
+    puntos: result.points ?? input.points,
+    tipo: result.kind ?? "lluvia",
+    personas: result.recipients ?? 0,
+  });
   return {
     ok: true,
     points: result.points ?? input.points,

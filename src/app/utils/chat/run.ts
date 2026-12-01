@@ -1,8 +1,9 @@
-import { ClassicPredictionError, betClassicFromChat } from "@/app/utils/classicPredictions";
+import { betOpenClassicPrediction } from "@/app/utils/classicPredictions";
 import { classicLetter } from "@/app/utils/classicPredictions/schema";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
+import { betRefusal, voteRefusal } from "@/app/utils/predictionRefusals";
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
-import { StreamPredictionError, voteStreamPredictionFromChat } from "@/app/utils/streamPredictions";
+import { voteStreamPrediction } from "@/app/utils/streamPredictions";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { announceStreamPoints, fmtInt, fmtNum } from "./announce";
@@ -65,64 +66,49 @@ async function balances(userId: number): Promise<{ points: number; vip: number |
   return { points, vip: row?.is_verified ? Number(row?.vip_points) || 0 : null };
 }
 
-/** Texto de la respuesta a un `!bet`, o null si no hay que decir nada. Lanza lo que no sea un error de negocio. */
+/**
+ * Texto de la respuesta a un `!bet`, o null si no hay que decir nada. Los
+ * motivos de rechazo son los mismos que da la API del bot de Discord. Lanza lo
+ * que no sea un rechazo de negocio.
+ */
 async function betReply(context: ChatCommandContext, userId: number, command: Extract<ChatCommand, { type: "bet" }>) {
   const who = `@${context.chatterName}`;
   try {
-    const bet = await betClassicFromChat(userId, {
+    const bet = await betOpenClassicPrediction(userId, {
       option: command.option,
       amount: command.amount,
       all: command.all,
       requestId: chatRequestId(context.platform, context.messageId),
+      origin: context.platform,
     });
     return bet.duplicate ? null : `${who} ${fmtInt(bet.added)} a la ${classicLetter(bet.option)}`;
   } catch (error) {
-    if (!(error instanceof ClassicPredictionError)) throw error;
-    switch (error.code) {
-      case "NO_PREDICTION":
-        return `${who} no hay ninguna apuesta abierta`;
-      case "PREDICTION_CLOSED":
-        return `${who} las apuestas están cerradas`;
-      case "INVALID_BET":
-        return `${who} esa opción no existe`;
-      case "SIDE_LOCKED":
-        return typeof error.extra.option === "number"
-          ? `${who} ya apostaste a la ${classicLetter(error.extra.option)}: solo puedes añadir a esa`
-          : `${who} ya apostaste a otra opción`;
-      case "BET_OUT_OF_RANGE":
-        return Number(error.extra.max) >= Number(error.extra.min)
-          ? `${who} apuesta entre ${fmtInt(Number(error.extra.min))} y ${fmtInt(Number(error.extra.max))}`
-          : `${who} ya has llegado al máximo de esta apuesta`;
-      case "INSUFFICIENT_POINTS": {
-        const { points } = await balances(userId);
-        return `${who} no tienes puntos (tienes ${fmtInt(points)})`;
-      }
-      default:
-        // Baneo, reinicio mensual, migración sin aplicar…: no se dice nada en el chat.
-        return null;
+    let refusal = betRefusal(error, command.all ? null : command.amount);
+    if (refusal?.motivo === "SALDO") {
+      refusal = betRefusal(error, command.all ? null : command.amount, (await balances(userId)).points);
     }
+    if (!refusal) {
+      // Migración sin aplicar o algo que no es un rechazo: no se dice nada en el chat.
+      if (error instanceof Error && error.name === "ClassicPredictionError") return null;
+      throw error;
+    }
+    // A un baneado no se le contesta.
+    return refusal.motivo === "BANEADO" || refusal.motivo === "NO_VINCULADO" ? null : `${who} ${refusal.mensaje}`;
   }
 }
 
 async function voteReply(context: ChatCommandContext, userId: number, number: number) {
   const who = `@${context.chatterName}`;
   try {
-    const vote = await voteStreamPredictionFromChat(userId, number);
-    return `${who} ${fmtNum(vote.number)}${vote.unit}`;
+    const vote = await voteStreamPrediction(userId, { number }, context.platform);
+    return `${who} ${fmtNum(vote.number ?? number)}${vote.unit ?? ""}`;
   } catch (error) {
-    if (!(error instanceof StreamPredictionError)) throw error;
-    switch (error.code) {
-      case "NO_PREDICTION":
-        return `${who} no hay ninguna predicción abierta`;
-      case "PREDICTION_CLOSED":
-        return `${who} la votación está cerrada`;
-      case "ALREADY_VOTED":
-        return `${who} ya has puesto tu número`;
-      case "INVALID_VOTE":
-        return `${who} ese número no vale`;
-      default:
-        return null;
+    const refusal = voteRefusal(error);
+    if (!refusal) {
+      if (error instanceof Error && error.name === "StreamPredictionError") return null;
+      throw error;
     }
+    return refusal.motivo === "BANEADO" || refusal.motivo === "NO_VINCULADO" ? null : `${who} ${refusal.mensaje}`;
   }
 }
 

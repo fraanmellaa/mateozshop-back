@@ -39,6 +39,8 @@ export const RATE_RULES = {
   streamDeck: { max: 30, windowSeconds: 60 },
   /** Overlays de OBS, por IP (solo en memoria): tres overlays preguntando cada 2 s, con margen. */
   overlay: { max: 300, windowSeconds: 60 },
+  /** Bot de Discord, por clave (solo en memoria): 10 peticiones por segundo. */
+  discordBot: { max: 10, windowSeconds: 1 },
   /** Jugadas de los minijuegos, por usuario (solo en memoria: van muy seguidas). */
   game: { max: 300, windowSeconds: 60 },
 } as const satisfies Record<string, RateRule>;

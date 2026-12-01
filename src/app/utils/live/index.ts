@@ -1,7 +1,8 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { syncClassicPredictions } from "@/app/utils/classicPredictions";
-import { fetchLiveStatus as fetchKickLive } from "@/app/utils/kick/live";
-import { fetchTwitchLive } from "@/app/utils/twitch/helix";
+import { fetchLiveInfo as fetchKickLive } from "@/app/utils/kick/live";
+import { addStreamEvent } from "@/app/utils/streamEvents";
+import { fetchTwitchLiveInfo as fetchTwitchLive } from "@/app/utils/twitch/helix";
 
 import { maintainStreamerConnections } from "./connections";
 import { andorraDay } from "./time";
@@ -33,7 +34,10 @@ export type LiveState = {
   day: string;
 };
 
-type Reading = { configured: false } | { configured: true; ok: true; live: boolean } | { configured: true; ok: false; error: string };
+type Reading =
+  | { configured: false }
+  | { configured: true; ok: true; live: boolean; title: string | null }
+  | { configured: true; ok: false; error: string };
 
 async function readPlatform(platform: Platform): Promise<Reading> {
   const needed =
@@ -43,8 +47,8 @@ async function readPlatform(platform: Platform): Promise<Reading> {
   if (needed.some((name) => !process.env[name])) return { configured: false };
 
   try {
-    const live = platform === "kick" ? await fetchKickLive() : await fetchTwitchLive();
-    return { configured: true, ok: true, live };
+    const info = platform === "kick" ? await fetchKickLive() : await fetchTwitchLive();
+    return { configured: true, ok: true, live: info.live, title: info.title };
   } catch (error) {
     return { configured: true, ok: false, error: error instanceof Error ? error.message : String(error) };
   }
@@ -63,7 +67,8 @@ async function getOpenSession(platform: Platform): Promise<OpenSession> {
   return data?.[0] ? { id: Number(data[0].id) } : null;
 }
 
-async function openSession(platform: Platform, now: number): Promise<number | null> {
+/** Abre la sesión. `opened` es false si otra ejecución simultánea la abrió antes. */
+async function openSession(platform: Platform, now: number): Promise<{ id: number | null; opened: boolean }> {
   const supabase = getSupabaseAdmin();
   const day = andorraDay(now);
 
@@ -75,7 +80,7 @@ async function openSession(platform: Platform, now: number): Promise<number | nu
 
   if (error) {
     // Otra ejecución simultánea la abrió primero (índice único de sesión abierta).
-    if (error.code === "23505") return (await getOpenSession(platform))?.id ?? null;
+    if (error.code === "23505") return { id: (await getOpenSession(platform))?.id ?? null, opened: false };
     throw error;
   }
 
@@ -85,7 +90,8 @@ async function openSession(platform: Platform, now: number): Promise<number | nu
     .upsert({ day, first_started_at: now }, { onConflict: "day", ignoreDuplicates: true });
   if (dayError) throw dayError;
 
-  return data?.[0] ? Number(data[0].id) : null;
+  const id = data?.[0] ? Number(data[0].id) : null;
+  return { id, opened: id !== null };
 }
 
 async function updateState(platform: Platform, values: Record<string, unknown>) {
@@ -117,7 +123,13 @@ async function closeSession(id: number, now: number) {
   if (error) throw error;
 }
 
-type PlatformSync = { id: number | null; confirmed: boolean };
+type PlatformSync = {
+  id: number | null;
+  confirmed: boolean;
+  /** Esta lectura ha abierto la sesión: el directo acaba de empezar en esta plataforma. */
+  opened?: boolean;
+  title?: string | null;
+};
 
 /**
  * Reconcilia una plataforma con su sesión abierta. Devuelve el id de la sesión
@@ -153,8 +165,9 @@ async function syncPlatform(platform: Platform, now: number): Promise<PlatformSy
 
   if (reading.live) {
     await updateState(platform, { misses: 0, last_ok_at: now, last_error: null });
-    const id = open ? open.id : await openSession(platform, now);
-    return { id, confirmed: id !== null };
+    if (open) return { id: open.id, confirmed: true };
+    const session = await openSession(platform, now);
+    return { id: session.id, confirmed: session.id !== null, opened: session.opened, title: reading.title };
   }
 
   if (!open) {
@@ -197,6 +210,21 @@ export async function syncLiveState(): Promise<LiveState> {
     await maintainStreamerConnections();
   } catch (error) {
     console.error("maintainStreamerConnections failed:", error);
+  }
+
+  // Empieza el directo: se avisa al bot de Discord una sola vez, aunque se emita
+  // en Kick y en Twitch a la vez (si la otra plataforma ya estaba, no es un
+  // directo nuevo). Nunca lanza.
+  const kickSync = kick.status === "fulfilled" ? kick.value : null;
+  const twitchSync = twitch.status === "fulfilled" ? twitch.value : null;
+  const started = [kickSync, twitchSync].filter((sync) => sync?.opened);
+  const alreadyLive = [kickSync, twitchSync].some((sync) => sync && sync.id !== null && !sync.opened);
+  if (started.length > 0 && !alreadyLive) {
+    await addStreamEvent("directo_on", {
+      titulo: kickSync?.opened && kickSync.title ? kickSync.title : (started.find((sync) => sync?.title)?.title ?? ""),
+      kick: Boolean(kickSync?.opened),
+      twitch: Boolean(twitchSync?.opened),
+    });
   }
 
   // Con el directo encendido se abren las Predicciones (Classic) de serie que

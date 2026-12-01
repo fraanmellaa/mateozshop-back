@@ -5,6 +5,7 @@ import { classicCancelledText, classicLockedText, classicResolvedText } from "@/
 import { announceInChat } from "@/app/utils/chat/bot";
 import {
   cancelClassicPrediction,
+  emitBetEvent,
   getClassicPrediction,
   lockClassicPrediction,
   resolveClassicPrediction,
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (action.action === "lock") {
       await lockClassicPrediction(id, admin.username);
       after(async () => {
+        await emitBetEvent(id);
         const prediction = await getClassicPrediction(id).catch(() => null);
         if (prediction) await announceInChat(classicLockedText(prediction.options.reduce((sum, o) => sum + o.pool, 0)));
       });
@@ -41,13 +43,23 @@ export async function POST(request: NextRequest, { params }: Params) {
     }
     if (action.action === "cancel") {
       const data = await cancelClassicPrediction(id, admin.username);
-      if (!data.duplicate) after(() => announceInChat(classicCancelledText()));
+      if (!data.duplicate) {
+        after(async () => {
+          await emitBetEvent(id);
+          await announceInChat(classicCancelledText());
+        });
+      }
       return NextResponse.json({ success: true, data });
     }
     const option = optionOf(action);
     if (option === null) return NextResponse.json({ success: false, error: "Elige la opción ganadora" }, { status: 400 });
     const data = await resolveClassicPrediction(id, option, admin.username);
-    if (!data.duplicate) after(() => announceInChat(classicResolvedText(data)));
+    if (!data.duplicate) {
+      after(async () => {
+        await emitBetEvent(id);
+        await announceInChat(classicResolvedText(data));
+      });
+    }
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return fail(error, "Error updating classic prediction");

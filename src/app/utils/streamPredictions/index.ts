@@ -1,6 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { type PredictionSlot, setPredictionSlot } from "@/app/utils/classicPredictions";
+import { type BetOrigin, toBetOrigin } from "@/app/utils/classicPredictions/schema";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
+import { bonusEvent } from "@/app/utils/overlays";
+import { addStreamEvent } from "@/app/utils/streamEvents";
 
 import {
   type Answer,
@@ -17,7 +20,11 @@ import {
  * gratis una vez desde la extensión, el admin cierra la votación y luego pone
  * el resultado. Gana una sola persona (quien acierta o quien más se acerca; en
  * empate, quien votó primero) y cobra puntos normales. Toda la lógica vive en
- * las funciones SQL `stream_prediction_*` (migración 0038).
+ * las funciones SQL `stream_prediction_*` (migraciones 0038, 0049 y 0051).
+ *
+ * Con tiempo para votar (`closesAt`, migración 0051) la votación se cierra sola:
+ * pasada la hora no entra ningún voto y la primera lectura que lo ve la pasa a
+ * cerrada (`autoCloseStreamPrediction`) y avisa al bot de Discord.
  *
  * No confundir con `utils/predictions` (los Pronósticos deportivos).
  */
@@ -40,6 +47,8 @@ export type AdminStreamPrediction = {
   resultNumber: number | null;
   paidPoints: number;
   createdAt: number;
+  /** Hora (segundos Unix) a la que se cierra sola la votación; null si se cierra a mano. */
+  closesAt: number | null;
   closedAt: number | null;
   resolvedAt: number | null;
   votes: number;
@@ -56,6 +65,11 @@ export type CurrentStreamPrediction = {
   options: string[];
   status: "open" | "closed" | "resolved";
   winnerPoints: number;
+  /** Unidad del número: € o x. */
+  unit: StreamPredictionUnit;
+  /** Fin del tiempo para votar (segundos Unix) y hora del servidor, para la cuenta atrás. */
+  closesAt: number | null;
+  now: number;
   votes: number;
   myVote: { option: number | null; number: number | null } | null;
   result: { option: number | null; number: number | null } | null;
@@ -217,11 +231,20 @@ export async function listStreamPredictions(): Promise<{
         unit: toUnit(row.unit),
         slot: toSlot(row.slot),
         resultNumber: toNumber(row.resultNumber),
+        closesAt: toNumber(row.closesAt),
         votes: Number(row.votes) || 0,
         optionVotes: Array.isArray(row.optionVotes) ? (row.optionVotes as unknown[]).map(Number) : null,
         winner: winner ? { id: winner.id, username: winner.username, number: toNumber(winner.number) } : null,
       };
     });
+    // Se acabó el tiempo de la que está abierta: se cierra aquí mismo.
+    const now = Math.floor(Date.now() / 1000);
+    const expired = items.find((item) => item.status === "open" && item.closesAt !== null && item.closesAt <= now);
+    if (expired) {
+      await autoCloseStreamPrediction();
+      expired.status = "closed";
+      expired.closedAt = expired.closesAt;
+    }
     return { available: true, items };
   } catch (error) {
     if (error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE") {
@@ -248,6 +271,7 @@ export async function getCurrentStreamPrediction(
     throw error;
   }
   if (!row) return null;
+  if (row.expired) await autoCloseStreamPrediction();
 
   const pick = (value: unknown) => {
     const answer = value as { option: number | null; number: unknown } | null;
@@ -260,6 +284,9 @@ export async function getCurrentStreamPrediction(
     options: Array.isArray(row.options) ? (row.options as unknown[]).map(String) : [],
     status: row.status as CurrentStreamPrediction["status"],
     winnerPoints: Number(row.winnerPoints) || 0,
+    unit: toUnit(row.unit),
+    closesAt: toNumber(row.closesAt),
+    now: Number(row.now) || Math.floor(Date.now() / 1000),
     votes: Number(row.votes) || 0,
     myVote: pick(row.myVote),
     result: pick(row.result),
@@ -297,7 +324,48 @@ export async function createStreamPrediction(
     if (error) console.error(`[PREDICTIONS] no se pudo guardar la unidad de la predicción ${id}:`, error.message);
   }
   await setPredictionSlot("stream_predictions", id, input.slotId ?? null, input.slotBet ?? null);
+  // Tiempo para votar (migración 0051): sin la migración se cierra a mano.
+  if (input.voteSeconds) {
+    try {
+      await rpc("stream_prediction_set_timer", { p_prediction_id: id, p_seconds: input.voteSeconds });
+    } catch (error) {
+      console.error(`[PREDICTIONS] no se pudo poner el tiempo de la predicción ${id}:`, error);
+    }
+  }
   return { id };
+}
+
+/**
+ * Cierre automático: si la predicción abierta ya ha agotado su tiempo, la pasa
+ * a cerrada. Solo una llamada lo consigue (las demás reciben null) y esa es la
+ * que avisa al bot de Discord. Devuelve el id de la que ha cerrado. Nunca lanza.
+ */
+export async function autoCloseStreamPrediction(): Promise<number | null> {
+  try {
+    const closed = await rpc<number | null>("stream_prediction_autoclose", {});
+    if (closed === null || closed === undefined) return null;
+    await emitBonusEvent(Number(closed));
+    return Number(closed);
+  } catch (error) {
+    if (!(error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE")) {
+      console.error("[PREDICTIONS] no se pudo cerrar la votación al acabar el tiempo:", error);
+    }
+    return null;
+  }
+}
+
+/**
+ * Apunta el evento `bono` para el bot de Discord con la predicción tal como
+ * está ahora (al abrirla, cerrarla, resolverla o anularla). Solo las de número.
+ * Nunca lanza.
+ */
+export async function emitBonusEvent(id: number): Promise<void> {
+  try {
+    const prediction = await getStreamOverlayPrediction(60, id);
+    if (prediction) await addStreamEvent("bono", bonusEvent(prediction));
+  } catch (error) {
+    console.error(`[EVENTS] no se pudo apuntar el evento de la predicción ${id}:`, error);
+  }
 }
 
 export async function closeStreamPrediction(id: number): Promise<void> {
@@ -317,6 +385,8 @@ export async function resolveStreamPrediction(
   result: Answer
 ): Promise<{ winnerUserId: number | null; points: number }> {
   if (await isResetBlocking()) throw new StreamPredictionError("RESET_IN_PROGRESS", 409);
+  // Con el tiempo agotado y sin que nadie la haya leído, aún figura abierta.
+  await autoCloseStreamPrediction();
 
   const data = await rpc<{ winnerUserId: number | null; points: number }>("stream_prediction_resolve", {
     p_prediction_id: id,
@@ -326,48 +396,71 @@ export async function resolveStreamPrediction(
   return { winnerUserId: data.winnerUserId ?? null, points: Number(data.points) || 0 };
 }
 
-// ───────────── voto (extensión) ─────────────
+// ───────────── voto (extensión, chat y Discord) ─────────────
 
-/** Un voto por persona, gratis y sin cambios. El baneo y el estado los comprueba la función SQL. */
-export async function voteStreamPrediction(
-  userId: number,
-  predictionId: number,
-  vote: Answer
-): Promise<void> {
-  await rpc("stream_prediction_vote", {
-    p_prediction_id: predictionId,
-    p_user_id: userId,
-    p_option: vote.option ?? null,
-    p_number: vote.number ?? null,
-  });
+/** Llama con el origen (migración 0051) y, si aún no está aplicada, sin él. */
+async function rpcWithOrigin<T>(fn: string, args: Record<string, unknown>, origin: BetOrigin): Promise<T> {
+  try {
+    return await rpc<T>(fn, { ...args, p_origin: origin });
+  } catch (error) {
+    if (!(error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE")) throw error;
+    return rpc<T>(fn, args);
+  }
 }
 
+export type StreamVote = { predictionId: number; number: number | null; unit: StreamPredictionUnit | null };
+
 /**
- * Voto desde el chat (`!paga 350`): a la predicción de número que esté abierta.
- * Una vez por persona, como desde la extensión.
+ * El ÚNICO camino para votar: extensión, `!paga` del chat y bot de Discord
+ * pasan por aquí. Un voto por persona, gratis y sin cambios; el segundo intento
+ * falla con ALREADY_VOTED venga de donde venga. El baneo, el estado y el tiempo
+ * para votar los comprueba la función SQL.
+ *
+ * Con `predictionId` (extensión) se vota en esa. Sin él (chat y Discord, que
+ * solo mandan el número) va a la predicción de número que esté abierta.
  */
-export async function voteStreamPredictionFromChat(
+export async function voteStreamPrediction(
   userId: number,
-  number: number
-): Promise<{ predictionId: number; unit: StreamPredictionUnit; number: number }> {
-  const data = await rpc<{ predictionId: number; unit: string; number: unknown }>("stream_prediction_chat_vote", {
-    p_user_id: userId,
-    p_number: number,
-  });
+  vote: Answer & { predictionId?: number },
+  origin: BetOrigin = "web"
+): Promise<StreamVote> {
+  if (vote.predictionId !== undefined) {
+    await rpcWithOrigin(
+      "stream_prediction_vote",
+      {
+        p_prediction_id: vote.predictionId,
+        p_user_id: userId,
+        p_option: vote.option ?? null,
+        p_number: vote.number ?? null,
+      },
+      origin
+    );
+    return { predictionId: vote.predictionId, number: vote.number ?? null, unit: null };
+  }
+
+  if (vote.number === undefined) throw new StreamPredictionError("INVALID_VOTE", 400);
+  const data = await rpcWithOrigin<{ predictionId: number; unit: string; number: unknown }>(
+    "stream_prediction_chat_vote",
+    { p_user_id: userId, p_number: vote.number },
+    origin
+  );
   return { predictionId: Number(data.predictionId), unit: toUnit(data.unit), number: Number(data.number) };
 }
 
 // ───────────── overlay de OBS ─────────────
 
-type OverlayVote = { name: string; number: number };
+type OverlayVote = { name: string; number: number; origin: BetOrigin };
 
 /** Lo que enseña el overlay «¿Cuánto paga el bono?». */
 export type StreamOverlayPrediction = {
   id: number;
-  status: "open" | "closed" | "resolved";
+  /** `cancelled` solo sale al pedirla por su id. */
+  status: "open" | "closed" | "resolved" | "cancelled";
   question: string;
   unit: StreamPredictionUnit;
   winnerPoints: number;
+  /** Fin del tiempo para votar (segundos Unix); null si se cierra a mano. */
+  closesAt: number | null;
   votes: number;
   median: number | null;
   /** Los 10 últimos votos, del más nuevo al más viejo. */
@@ -381,21 +474,27 @@ export type StreamOverlayPrediction = {
 
 /**
  * La predicción de número en marcha o, durante `resultSeconds`, la última
- * resuelta. null si no hay ninguna o falta la migración 0049.
+ * resuelta. Con `id`, esa predicción esté como esté (migración 0051). null si
+ * no hay ninguna o falta la migración. Si se le ha acabado el tiempo, la cierra.
  */
-export async function getStreamOverlayPrediction(resultSeconds = 60): Promise<StreamOverlayPrediction | null> {
+export async function getStreamOverlayPrediction(resultSeconds = 60, id?: number): Promise<StreamOverlayPrediction | null> {
   let row: Record<string, unknown> | null;
   try {
-    row = await rpc<Record<string, unknown> | null>("stream_prediction_overlay", { p_result_seconds: resultSeconds });
+    row = await rpc<Record<string, unknown> | null>("stream_prediction_overlay", {
+      p_result_seconds: resultSeconds,
+      ...(id === undefined ? {} : { p_id: id }),
+    });
   } catch (error) {
     if (error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE") return null;
     throw error;
   }
   if (!row) return null;
+  // Al pedirla por id (para apuntar un evento) no se cierra: lo hace quien la lee de verdad.
+  if (row.expired && id === undefined) await autoCloseStreamPrediction();
 
   const vote = (raw: unknown): OverlayVote => {
-    const value = raw as { name?: unknown; number?: unknown };
-    return { name: String(value?.name ?? ""), number: Number(value?.number) || 0 };
+    const value = raw as { name?: unknown; number?: unknown; origin?: unknown };
+    return { name: String(value?.name ?? ""), number: Number(value?.number) || 0, origin: toBetOrigin(value?.origin) };
   };
   const list = (raw: unknown) => (Array.isArray(raw) ? raw : []);
   return {
@@ -404,6 +503,7 @@ export async function getStreamOverlayPrediction(resultSeconds = 60): Promise<St
     question: String(row.question ?? ""),
     unit: toUnit(row.unit),
     winnerPoints: Number(row.winnerPoints) || 0,
+    closesAt: toNumber(row.closesAt),
     votes: Number(row.votes) || 0,
     median: toNumber(row.median),
     recent: list(row.recent).map((raw) => ({ id: Number((raw as { id?: unknown }).id), ...vote(raw) })),

@@ -12,6 +12,7 @@ const PUBLIC_API_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/kick/live
 // El Stream Deck y los overlays de OBS llevan su propia clave en la URL.
 const SELF_AUTH_API_PREFIXES = [
   "/api/cron/",
+  "/api/discord/",
   "/api/extension/",
   "/api/overlay/",
   "/api/streamdeck",

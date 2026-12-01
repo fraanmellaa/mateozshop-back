@@ -41,6 +41,9 @@ h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-t
 .f{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:17px;animation:entra .35s ease-out}
 .f span{font-weight:500;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}
 .f b{font-weight:900;color:var(--gold)}
+.f .o{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);margin-right:8px;color:var(--text-2)}
+.f .o.kick{color:#53fc18}.f .o.twitch{color:#a970ff}.f .o.discord{color:#8c9eff}.f .o.web{color:var(--gold)}
+.f .q{display:flex;align-items:center;min-width:0}
 .f.gana{border-color:var(--gold)}.f.gana b{color:var(--gold)}
 @keyframes entra{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 #pie{margin-top:14px;text-align:center;font-size:17px;font-weight:500;color:var(--text-2)}
@@ -67,6 +70,7 @@ if (P.has('fondo')) document.body.classList.add('fondo');
 const $ = id => document.getElementById(id);
 const fmt = n => { const [e, d] = (Math.round(n * 100) / 100).toFixed(2).split('.'); return e.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (d !== '00' ? ',' + d : ''); };
 let datos = null, vistos = new Set();
+const ORIGEN = { kick: 'Kick', twitch: 'Twitch', web: 'Extensión', discord: 'Discord' };
 
 function pintar() {
   const d = datos, p = $('p');
@@ -94,7 +98,7 @@ function pintar() {
     for (const v of (d.ultimos || []).slice().reverse()) {          // ultimos: del más nuevo al más viejo
       if (vistos.has(v.id)) continue; vistos.add(v.id);
       const el = document.createElement('div'); el.className = 'f';
-      el.innerHTML = `<span>${esc(v.nombre)}</span><b>${num(v.numero)}</b>`;
+      el.innerHTML = `<div class="q"><span class="o ${ORIGEN[v.origen] ? v.origen : 'web'}">${ORIGEN[v.origen] || 'Web'}</span><span>${esc(v.nombre)}</span></div><b>${num(v.numero)}</b>`;
       lista.prepend(el);
       while (lista.children.length > 6) lista.lastChild.remove();
     }
@@ -112,7 +116,7 @@ if (KEY && !TEST) poll();
 
 if (TEST) {
   const N = ['pablo_rx', 'luciagg', 'eldani_09', 'moromoro', 'xcarlos', 'ainhoaa', 'jmd_244', 'bortexmc', 'vidal_84', 'racsssh', 'dario_santi_', 'lazarus'];
-  let id = 0; const voto = () => ({ id: ++id, nombre: N[Math.floor(Math.random() * N.length)], numero: [45, 120, 180, 250, 320, 400, 560, 750, 1200, 2500][Math.floor(Math.random() * 10)] });
+  let id = 0; const voto = () => ({ id: ++id, nombre: N[Math.floor(Math.random() * N.length)], numero: [45, 120, 180, 250, 320, 400, 560, 750, 1200, 2500][Math.floor(Math.random() * 10)], origen: ['kick', 'kick', 'twitch', 'web', 'discord'][Math.floor(Math.random() * 5)] });
   datos = { estado: TEST, titulo: '¿Cuánto paga el bono?', slot: { nombre: 'Gates of Olympus', proveedor: 'Pragmatic Play', apuesta: 2, imagen: '' }, unidad: '€', participantes: 47, premio: 2500, mediana: 320,
     ultimos: Array.from({ length: 7 }, voto), resultado: 287.6, ganador: { nombre: 'luciagg', numero: 290 },
     cercanos: [{ nombre: 'luciagg', numero: 290 }, { nombre: 'moromoro', numero: 280 }, { nombre: 'eldani_09', numero: 300 }, { nombre: 'jmd_244', numero: 312 }, { nombre: 'pablo_rx', numero: 250 }] };
