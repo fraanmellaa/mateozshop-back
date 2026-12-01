@@ -75,8 +75,10 @@ export async function isResetBlocking(): Promise<boolean> {
   // bloqueo caduca a las pocas horas (el admin puede reanudarlo a mano).
   if (row) return row.completed_at === null && nowSec() - row.started_at < MAX_BLOCK_SECONDS;
 
+  // Sin fila del mes todavía: todo el día 1 (no solo a las 00:xx). Si falla el
+  // cron de la hora 0, lo que se ganase hasta que otro lo arranque se borraría.
   const parts = adParts();
-  if (parts.day !== 1 || parts.hour !== 0) return false;
+  if (parts.day !== 1) return false;
   return (await getEconomySettings()).monthlyReset.enabled;
 }
 

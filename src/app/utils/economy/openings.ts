@@ -1,6 +1,7 @@
 import { fairReserve } from "../fair";
 
 import { EconomyError, rpc } from "./db";
+import { isResetBlocking } from "./monthly";
 import { rollDailyBox } from "./boxes";
 import { getEconomySettings } from "./settings";
 import { getUserEconomy } from "./user";
@@ -35,6 +36,9 @@ type DailyRpc = {
  * compiten, solo una cobra: la otra recibe DAILY_BOX_NOT_AVAILABLE.
  */
 export async function openDailyBox(userId: number): Promise<BoxResult> {
+  // Durante el reinicio mensual los puntos de la caja se borrarían y la caja del
+  // día quedaría gastada: se pide abrirla en unos minutos.
+  if (await isResetBlocking()) throw new EconomyError("MONTHLY_RESET_IN_PROGRESS", 409);
   const settings = await getEconomySettings();
 
   // Comprobación barata antes de gastar un nonce.
