@@ -31,6 +31,7 @@ describe("overlays de OBS", () => {
   it.each(["apuestas.html", "bono.html"])("%s enseña el resultado 5 s y se va con un fundido", (name) => {
     const html = page(name);
     expect(html).toContain("const RESULTADO_MS = 5000;");
+    expect(html).toContain("d.estado !== 'resultado' && d.estado !== 'cerrada'");
     expect(html).toContain("#p.fin{transition:opacity 1.5s");
     expect(html).toMatch(/resultadoVisto\(d\)\) \{ p\.classList\.remove\('ver'\)/);
   });
