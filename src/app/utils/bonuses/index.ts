@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-import { DEFAULT_COUNTRY } from "./countries";
+import { DEFAULT_COUNTRY, bonusesForCountry, isSpainBonus } from "./countries";
 
 export { DEFAULT_COUNTRY };
 
@@ -92,39 +92,48 @@ function fillMinDeposit<T extends { casino_name: string; verify_min_deposit?: nu
   return { ...row, verify_min_deposit: Number(row.verify_min_deposit ?? fallback) };
 }
 
-/** Depósito mínimo de cada casino, por nombre en minúsculas (panel de Verificaciones). */
+/**
+ * Depósito mínimo de cada casino, por nombre en minúsculas (panel de
+ * Verificaciones). Solo los casinos de España: la verificación no existe fuera
+ * y un casino de otro país puede llamarse igual.
+ */
 export async function getMinDepositByCasino(): Promise<Record<string, number>> {
   const { data, error } = await withMinDeposit((withMin) =>
     getSupabaseAdmin()
       .from("bonuses")
-      .select(withMin ? "casino_name, verify_min_deposit" : "casino_name")
+      .select(
+        withMin
+          ? "casino_name, countries, blocked_countries, verify_min_deposit"
+          : "casino_name, countries, blocked_countries"
+      )
   );
   if (error) throw error;
   const out: Record<string, number> = {};
-  for (const row of (data ?? []) as unknown as Array<{ casino_name: string; verify_min_deposit?: number }>) {
+  type Row = { casino_name: string; countries: string[]; blocked_countries: string[]; verify_min_deposit?: number };
+  for (const row of (data ?? []) as unknown as Row[]) {
+    if (!isSpainBonus(row)) continue;
     out[row.casino_name.trim().toLowerCase()] = fillMinDeposit(row).verify_min_deposit;
   }
   return out;
 }
 
+/** Nombres de los casinos activos de España: los únicos en los que cabe verificarse. */
+export async function getSpainCasinoNames(): Promise<string[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("bonuses")
+    .select("casino_name, countries, blocked_countries")
+    .eq("is_active", true);
+  if (error) throw error;
+  type Row = { casino_name: string; countries: string[]; blocked_countries: string[] };
+  return ((data ?? []) as unknown as Row[]).filter(isSpainBonus).map((row) => String(row.casino_name).trim());
+}
+
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 /**
- * Función única de visibilidad: activo, país del visitante en `countries`
- * (países donde se muestra; vacía = ninguno) y no bloqueado.
- * Sin país se trata como ES.
+ * Bonos visibles para un país (null = desconocido -> ES), en el orden de la
+ * web. Quién ve qué lo decide `bonusesForCountry` (./countries).
  */
-export function isBonusVisible(
-  bonus: Pick<Bonus, "is_active" | "countries" | "blocked_countries">,
-  country: string | null
-): boolean {
-  if (!bonus.is_active) return false;
-  const code = country ?? DEFAULT_COUNTRY;
-  if (bonus.blocked_countries.includes(code)) return false;
-  return bonus.countries.includes(code);
-}
-
-/** Bonos visibles para un país (null = desconocido -> ES), en el orden de la web. */
 export async function getActiveBonuses(
   country: string | null
 ): Promise<PublicBonus[]> {
@@ -138,8 +147,7 @@ export async function getActiveBonuses(
   );
 
   if (error) throw error;
-  return ((data ?? []) as unknown as Bonus[])
-    .filter((bonus) => isBonusVisible(bonus, country))
+  return bonusesForCountry((data ?? []) as unknown as Bonus[], country)
     .map(fillMinDeposit)
     .map(
       ({ id, casino_name, offer, description, image, url, color, button_text, featured, conditions, verify_min_deposit }) => ({

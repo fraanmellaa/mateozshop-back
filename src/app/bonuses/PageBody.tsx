@@ -99,11 +99,16 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
       await send("/api/admin/bonuses/order", "PUT", { ids: reordered.map((b) => b.id) });
     }, "Error al reordenar");
 
-  const move = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= bonuses.length) return;
+  // Sube o baja un puesto dentro de lo que se está viendo: con una zona
+  // filtrada se cambia con el vecino de esa zona, no con un casino de otro país.
+  const move = (bonus: Bonus, delta: -1 | 1) => {
+    const neighbour = visibleRows[visibleRows.indexOf(bonus) + delta];
+    if (!neighbour) return;
+    const from = bonuses.indexOf(bonus);
+    const to = bonuses.indexOf(neighbour);
+    if (from < 0 || to < 0) return;
     const reordered = [...bonuses];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
     return saveOrder(reordered);
   };
 
@@ -135,8 +140,9 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
     <div className="w-full">
       <div className="flex items-center justify-between py-4">
         <p className="max-w-xl text-sm text-muted-foreground">
-          {bonuses.length} casinos. Arrastra las filas para cambiar el orden de la web
-          (los 3 primeros, o los destacados, van arriba). Cada casino sale solo en sus países.
+          {filterCodes.length ? `${visibleRows.length} de ${bonuses.length} casinos` : `${bonuses.length} casinos`}.
+          Arrastra las filas para cambiar el orden de la web (los 3 primeros, o los destacados, van
+          arriba). Cada casino sale solo en sus países: elige una zona para ver y ordenar su lista.
         </p>
         <select
           value={countryFilter}
@@ -180,12 +186,11 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
           </TableHeader>
           <TableBody>
             {visibleRows.length ? (
-              visibleRows.map((bonus) => {
-                const index = bonuses.indexOf(bonus);
+              visibleRows.map((bonus, index) => {
                 return (
                 <TableRow
                   key={bonus.id}
-                  draggable={!busy && !filterCodes.length}
+                  draggable={!busy}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = "move";
                     setDragId(bonus.id);
@@ -200,7 +205,7 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
                 >
                   <TableCell className="w-8 pr-0">
                     <GripVertical
-                      className={`h-4 w-4 text-muted-foreground ${filterCodes.length ? "opacity-30" : "cursor-grab"}`}
+                      className="h-4 w-4 cursor-grab text-muted-foreground"
                       aria-label="Arrastrar para ordenar"
                     />
                   </TableCell>
@@ -278,7 +283,7 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
                         size="icon"
                         title="Subir"
                         disabled={busy || index === 0}
-                        onClick={() => move(index, -1)}
+                        onClick={() => move(bonus, -1)}
                       >
                         <ArrowUp className="h-4 w-4" />
                       </Button>
@@ -286,8 +291,8 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
                         variant="ghost"
                         size="icon"
                         title="Bajar"
-                        disabled={busy || index === bonuses.length - 1}
-                        onClick={() => move(index, 1)}
+                        disabled={busy || index === visibleRows.length - 1}
+                        onClick={() => move(bonus, 1)}
                       >
                         <ArrowDown className="h-4 w-4" />
                       </Button>
@@ -329,7 +334,7 @@ export default function PageBody({ bonuses }: { bonuses: Bonus[] }) {
             ) : (
               <TableRow>
                 <TableCell colSpan={10} className="h-24 text-center">
-                  No hay bonos todavía.
+                  {filterCodes.length ? "No hay casinos en esta zona." : "No hay bonos todavía."}
                 </TableCell>
               </TableRow>
             )}

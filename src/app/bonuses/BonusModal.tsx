@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { Bonus } from "../utils/bonuses";
-import { COUNTRY_GROUPS } from "../utils/bonuses/countries";
+import { COUNTRY_GROUPS, REST_OF_WORLD, REST_OF_WORLD_EXCLUDED } from "../utils/bonuses/countries";
 
 interface BonusModalProps {
   isOpen: boolean;
@@ -353,7 +353,7 @@ function BonusModalInner({
             />
             <p className="text-xs text-muted-foreground">
               Primer depósito que pide este casino para verificar la cuenta. La web y el panel de
-              Verificaciones leen esta cifra.
+              Verificaciones leen esta cifra. Solo cuenta en los casinos de España.
             </p>
           </div>
           <div className="space-y-2">
@@ -421,6 +421,12 @@ function BonusModalInner({
             <p className="text-xs text-muted-foreground">
               Pulsa una zona o escribe códigos de 2 letras separados por comas (ES, AD, MX...). Vacío = no se muestra en ningún país. Fuera de España la página de Bonos solo aparece si hay algún casino para ese país.
             </p>
+            {allowed.codes.includes(REST_OF_WORLD) && (
+              <p className="text-xs text-muted-foreground">
+                «Resto del mundo» ({REST_OF_WORLD}): sale en los países que no tienen ningún casino propio.
+                Nunca en España ni en {REST_OF_WORLD_EXCLUDED.join(", ")}.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="blocked_countries">Países bloqueados</Label>

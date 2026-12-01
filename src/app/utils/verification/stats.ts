@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/app/utils/giveaways/fetchAll";
+import { isSpainBonus } from "@/app/utils/bonuses/countries";
 import { isMissingTable } from "@/app/utils/products/currency";
 
 /**
@@ -28,17 +29,27 @@ export async function getCasinoFunnel(): Promise<CasinoFunnelRow[]> {
     return item;
   };
 
-  // Todos los casinos con bono activo salen aunque estén a cero.
-  const { data: bonuses, error: bonusError } = await db.from("bonuses").select("casino_name").eq("is_active", true);
+  // Solo cuentan los casinos de España (la verificación no existe fuera): los
+  // activos salen aunque estén a cero, y los clics de casinos de otros países
+  // se dejan fuera, que pueden llamarse igual (Betway, Betinia).
+  const { data: bonuses, error: bonusError } = await db
+    .from("bonuses")
+    .select("id, casino_name, is_active, countries, blocked_countries");
   if (bonusError) throw bonusError;
-  for (const bonus of bonuses ?? []) if (bonus.casino_name) row(String(bonus.casino_name));
+  const foreignIds = new Set<number>();
+  for (const bonus of bonuses ?? []) {
+    if (!isSpainBonus(bonus)) foreignIds.add(Number(bonus.id));
+    else if (bonus.is_active && bonus.casino_name) row(String(bonus.casino_name));
+  }
 
   let clicksAvailable = true;
   try {
-    const clicks = await fetchAllRows<{ casino_name: string; clicks: number }>((from, to) =>
-      db.from("bonus_click_stats").select("casino_name, clicks").order("day", { ascending: true }).range(from, to)
+    const clicks = await fetchAllRows<{ bonus_id: number; casino_name: string; clicks: number }>((from, to) =>
+      db.from("bonus_click_stats").select("bonus_id, casino_name, clicks").order("day", { ascending: true }).range(from, to)
     );
-    for (const c of clicks) if (c.casino_name) row(c.casino_name).clicks! += Number(c.clicks) || 0;
+    for (const c of clicks) {
+      if (c.casino_name && !foreignIds.has(Number(c.bonus_id))) row(c.casino_name).clicks! += Number(c.clicks) || 0;
+    }
   } catch (error) {
     if (!isMissingTable(error, "bonus_click_stats")) throw error;
     clicksAvailable = false;

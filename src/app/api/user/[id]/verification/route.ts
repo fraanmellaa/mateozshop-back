@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getSpainCasinoNames } from "@/app/utils/bonuses";
 import { getUserByDiscordId } from "@/app/utils/users";
 import {
   type VerificationRequest,
@@ -52,11 +52,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
 /** Nombre tal cual está en Bonos del casino elegido, o null si no es de la lista. */
 async function findCasino(name: string): Promise<string | null> {
-  const { data, error } = await getSupabaseAdmin().from("bonuses").select("casino_name").eq("is_active", true);
-  if (error) throw error;
+  // Solo los casinos de España: los de otros países no se verifican.
   const wanted = name.trim().toLowerCase();
-  const match = (data ?? []).find((row) => String(row.casino_name).trim().toLowerCase() === wanted);
-  return match ? String(match.casino_name).trim() : null;
+  return (await getSpainCasinoNames()).find((casino) => casino.toLowerCase() === wanted) ?? null;
 }
 
 const bodySchema = z.object({
