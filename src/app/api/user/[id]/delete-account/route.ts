@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { purgePastListsCache } from "@/app/utils/frontendCache";
 import { getUserByDiscordId } from "@/app/utils/users";
 import { removeUserVerification } from "@/app/utils/verification";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -52,6 +53,10 @@ export async function POST(
 
     // Con la cuenta se van sus datos de verificación: capturas, casino y usuario del casino.
     await removeUserVerification(user.id);
+
+    // Su nombre puede salir de ganador en las listas de «finalizados» que la
+    // web guarda una hora: se refrescan ya.
+    await purgePastListsCache().catch(() => null);
 
     return NextResponse.json({ success: true, data: { deleted: true } });
   } catch (error) {

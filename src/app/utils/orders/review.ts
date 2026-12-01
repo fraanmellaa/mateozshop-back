@@ -1,3 +1,4 @@
+import { purgePastAuctionsCache } from "@/app/utils/frontendCache";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isMissingFunction } from "@/app/utils/products/currency";
 import { sendCustomEmail, sendEmail, sendWinnerNotificationEmail } from "../email";
@@ -50,6 +51,10 @@ export async function reviewOrderCore(
   }
 
   const result = data as ReviewRpc;
+
+  // Un pedido rechazado puede devolver el premio a la tienda: la web refresca
+  // su lista de premios finalizados (accesorio; si falla, no cambia el resultado).
+  if (result.action !== "none") await purgePastAuctionsCache().catch(() => null);
 
   if (result.action === "none") {
     const reason =
@@ -182,6 +187,8 @@ export async function passOrderToNextCore(
   }
 
   const result = data as PassNextRpc;
+  // El premio vuelve a la tienda: deja de ser un «finalizado» en la web.
+  if (result.action !== "none") await purgePastAuctionsCache().catch(() => null);
   if (result.action === "none") {
     return { success: false, error: PASS_NONE[result.reason] ?? "No se puede volver a poner en puja este pedido" };
   }

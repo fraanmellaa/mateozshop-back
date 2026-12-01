@@ -80,6 +80,19 @@ export async function purgePastLeaderboardsCache() {
   return purgeFrontendCacheByTags([FRONT_CACHE_TAGS.pastLeaderboards]);
 }
 
+/**
+ * Las tres listas de «finalizados» a la vez (pujas, sorteos y leaderboards):
+ * para cambios que tocan varias, como el reinicio mensual o la baja de una
+ * cuenta, cuyo nombre puede salir de ganador en cualquiera.
+ */
+export async function purgePastListsCache() {
+  return purgeFrontendCacheByTags([
+    FRONT_CACHE_TAGS.pastAuctions,
+    FRONT_CACHE_TAGS.pastGiveaways,
+    FRONT_CACHE_TAGS.pastLeaderboards,
+  ]);
+}
+
 export async function purgeBonusesCache() {
   return purgeFrontendCacheByTags([FRONT_CACHE_TAGS.bonuses]);
 }

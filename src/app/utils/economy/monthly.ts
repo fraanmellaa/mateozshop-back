@@ -1,6 +1,7 @@
 import { VipUnavailableError, vipResetBalances } from "@/app/utils/points/vip";
 import { isMissingFunction } from "@/app/utils/products/currency";
 import { cancelOpenClassicPredictions } from "@/app/utils/classicPredictions";
+import { purgePastListsCache } from "@/app/utils/frontendCache";
 import { getShopSettings } from "@/app/utils/shop/settings";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { closeMonthAuctions } from "@/app/utils/auctions/monthly";
@@ -237,6 +238,9 @@ export async function runMonthlyReset(options: { force?: boolean } = {}): Promis
 
     await mark({ completed_at: nowSec(), locked_until: null, error: null });
     invalidateLeaderboardCache();
+    // Pujas y sorteos cerrados, y premios de vuelta a la tienda: la web
+    // refresca sus listas de «finalizados» (accesorio; si falla, no pasa nada).
+    await purgePastListsCache().catch(() => null);
     return { status: "done", month, closedMonth, steps };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

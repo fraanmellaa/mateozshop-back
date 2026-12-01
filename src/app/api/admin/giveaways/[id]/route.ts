@@ -1,8 +1,17 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
+import { purgePastGiveawaysCache } from "@/app/utils/frontendCache";
 import { updateGiveaway, deleteGiveaway } from "@/app/utils/giveaways/admin";
 import { isValidTicketCost } from "@/app/utils/giveaways/tickets";
+
+// La web guarda una hora la lista de sorteos finalizados. Al editar o borrar
+// uno hay que avisarla, o el sorteo borrado sigue saliendo como finalizado.
+// Es accesorio: si la web no responde, el cambio en el panel no se deshace.
+async function refreshPastGiveaways() {
+  const result = await purgePastGiveawaysCache().catch((error) => ({ success: false, reason: String(error) }));
+  if (!result.success) console.error("Error purging giveaways cache:", result);
+}
 
 export async function PUT(
   request: NextRequest,
@@ -122,6 +131,7 @@ export async function PUT(
       );
     }
 
+    await refreshPastGiveaways();
     return NextResponse.json(giveaway);
   } catch (error) {
     if (error instanceof Error && error.message === "RULES_LOCKED") {
@@ -156,6 +166,7 @@ export async function DELETE(
     }
 
     await deleteGiveaway(id);
+    await refreshPastGiveaways();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting giveaway:", error);
