@@ -1,3 +1,4 @@
+import { STREAM_BIGWIN_FROM, STREAM_MAXWIN_FROM } from "./schema";
 import { getEconomySettings } from "./settings";
 
 /** Reglas públicas de la economía para las bases legales (sin secretos). */
@@ -25,10 +26,12 @@ export async function getPublicEconomyRules(): Promise<Record<string, unknown>> 
       minutesNeeded: s.minutes.dailyBox,
       perLiveDay: 1,
     },
-    rain: {
-      lluvia: { ...s.rain.lluvia },
-      bigwin: { ...s.rain.bigwin },
-      maxwin: { ...s.rain.maxwin },
+    // Puntos que se reparten en directo: cantidad libre con tope diario.
+    streamPoints: {
+      dailyCap: s.streamPoints.dailyCap,
+      windowMinutes: s.streamPoints.windowMinutes,
+      bigwinFrom: STREAM_BIGWIN_FROM,
+      maxwinFrom: STREAM_MAXWIN_FROM,
     },
     leaderboard: {
       countsOnly: ["watch"],

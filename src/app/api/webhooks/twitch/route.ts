@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 
 import { processChatMessage, type ChatMessage } from "@/app/utils/chat/process";
-import { grantRain } from "@/app/utils/economy/rain";
+import { runChatCommand } from "@/app/utils/chat/run";
 import { syncLiveState } from "@/app/utils/live";
 import { markSubscriptionRevoked } from "@/app/utils/live/connections";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -113,18 +113,9 @@ export async function POST(request: NextRequest) {
 
     const outcome = await processChatMessage(message);
     if (outcome.command) {
-      const command = outcome.command;
-      after(async () => {
-        try {
-          const result = await grantRain({
-            kind: command,
-            issuer: { platform: "twitch", platformUserId: message.chatterId },
-          });
-          if (!result.ok) console.warn(`Twitch !${command} not granted:`, result.reason);
-        } catch (e) {
-          console.error(`Twitch !${command} failed:`, e);
-        }
-      });
+      const { command, context } = outcome;
+      // En segundo plano: la plataforma ya tiene su respuesta y el bot contesta después.
+      after(() => runChatCommand(command, context));
     }
   } catch (error) {
     console.error("Twitch webhook processing failed:", error);

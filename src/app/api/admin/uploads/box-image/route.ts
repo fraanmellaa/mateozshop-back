@@ -4,10 +4,11 @@ import sharp from "sharp";
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-// Ilustraciones de las cajas y de sus premios. Van al mismo almacén público que
-// los logos de los bonos, en su propia carpeta.
+// Ilustraciones de las cajas y de sus premios, y las de los slots de las
+// predicciones. Van al mismo almacén público que los logos de los bonos, cada
+// cosa en su carpeta (campo `folder` del formulario; por defecto, cajas).
 const BUCKET = "bonus-logos";
-const FOLDER = "cajas";
+const FOLDERS = ["cajas", "slots"] as const;
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB antes de convertir
 const MAX_SIDE = 800; // px del lado mayor tras convertir
 
@@ -56,7 +57,9 @@ export async function POST(request: NextRequest) {
     return fail("FILE_TYPE_NOT_ALLOWED", "No se pudo leer la imagen: prueba con otra", 400);
   }
 
-  const path = `${FOLDER}/${crypto.randomUUID()}.webp`;
+  const asked = form?.get("folder");
+  const folder = FOLDERS.find((name) => name === asked) ?? FOLDERS[0];
+  const path = `${folder}/${crypto.randomUUID()}.webp`;
   try {
     const storage = getSupabaseAdmin().storage.from(BUCKET);
     const { error } = await storage.upload(path, webp, {

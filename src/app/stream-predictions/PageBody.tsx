@@ -16,11 +16,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import SlotPicker, { NO_SLOT, type SlotChoice, slotPayload } from "../components/predictions/SlotPicker";
 import type { AdminStreamPrediction } from "../utils/streamPredictions";
 import {
   MAX_OPTIONS,
   type StreamPredictionKind,
   type StreamPredictionSettings,
+  type StreamPredictionUnit,
 } from "../utils/streamPredictions/schema";
 
 async function send(url: string, method: string, body?: unknown) {
@@ -87,6 +89,9 @@ export default function PageBody({
   const [question, setQuestion] = useState("");
   const [kind, setKind] = useState<StreamPredictionKind>("options");
   const [options, setOptions] = useState<string[]>(["Sí", "No"]);
+  // Solo en las de número: en qué se mide (€ o x) y de qué bono va.
+  const [unit, setUnit] = useState<StreamPredictionUnit>("€");
+  const [slot, setSlot] = useState<SlotChoice>(NO_SLOT);
 
   // Resultado que se está escribiendo, por predicción
   const [results, setResults] = useState<Record<number, string>>({});
@@ -120,10 +125,14 @@ export default function PageBody({
         send("/api/admin/stream-predictions", "POST", {
           question,
           kind,
-          ...(kind === "options" ? { options: options.map((o) => o.trim()).filter(Boolean) } : {}),
+          ...(kind === "options" ? { options: options.map((o) => o.trim()).filter(Boolean) } : { unit }),
+          ...slotPayload(slot),
         }),
       "No se ha abierto la predicción",
-      () => setQuestion("")
+      () => {
+        setQuestion("");
+        setSlot(NO_SLOT);
+      }
     );
 
   const act = (p: AdminStreamPrediction, body: Record<string, unknown>, errorMessage: string) =>
@@ -278,6 +287,24 @@ export default function PageBody({
               </div>
             </div>
           )}
+          {kind === "number" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="sp-unit">Unidad del número</Label>
+              <select
+                id="sp-unit"
+                className={`${selectClass} w-72`}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as StreamPredictionUnit)}
+              >
+                <option value="€">Euros (€): «¿cuánto paga el bono?»</option>
+                <option value="x">Multiplicador (x)</option>
+              </select>
+              <p className="text-xs text-muted-foreground">
+                En el chat se vota con «!paga 350» y sale en el overlay de OBS (/overlay/bono.html).
+              </p>
+            </div>
+          )}
+          <SlotPicker value={slot} onChange={setSlot} onUseAsTitle={setQuestion} />
           <div>
             <Button disabled={busy || question.trim().length < 3} onClick={create}>
               Abrir predicción
@@ -309,7 +336,8 @@ export default function PageBody({
                     <TableCell className="max-w-[280px] whitespace-normal font-medium">
                       {p.question}
                       <span className="block text-xs font-normal text-muted-foreground">
-                        {p.kind === "options" ? p.options.join(" · ") : "Número"} · {fmtNumber(p.winnerPoints)} puntos
+                        {p.kind === "options" ? p.options.join(" · ") : `Número (${p.unit})`} · {fmtNumber(p.winnerPoints)} puntos
+                        {p.slot ? ` · Bono: ${p.slot.name}${p.slot.bet ? ` (${fmtNumber(p.slot.bet)} €)` : ""}` : ""}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -332,7 +360,7 @@ export default function PageBody({
                           ? (p.options[p.resultOption ?? -1] ?? "-")
                           : p.resultNumber === null
                             ? "-"
-                            : fmtNumber(p.resultNumber)}
+                            : `${fmtNumber(p.resultNumber)} ${p.unit}`}
                     </TableCell>
                     <TableCell>
                       {p.status !== "resolved" ? (

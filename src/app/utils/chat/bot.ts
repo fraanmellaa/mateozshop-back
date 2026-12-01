@@ -1,0 +1,157 @@
+import { type ChatSendResult, canSendStreamerChat, sendStreamerChat } from "@/app/utils/live/connections";
+import { isMissingFunction, isMissingTable } from "@/app/utils/products/currency";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+
+/**
+ * El bot del chat. El back contesta en Kick y en Twitch con la conexión del
+ * streamer (panel → Conexiones). Para no llenar el chat, las respuestas no se
+ * mandan una a una: se apuntan en `chat_outbox` (migración 0050) y salen
+ * juntas, como mucho un mensaje cada 5 segundos por plataforma:
+ *     «@ana 500 a la A · @pepe 1.000 a la C»
+ *
+ * Todo aquí es accesorio y nunca lanza: si falta la migración, el permiso de
+ * escribir o la conexión, los comandos funcionan igual y el bot no dice nada.
+ */
+
+export type ChatPlatform = "kick" | "twitch";
+export const CHAT_PLATFORMS: readonly ChatPlatform[] = ["kick", "twitch"];
+
+/** Segundos entre mensaje y mensaje del bot en una misma plataforma. */
+const GAP_SECONDS = 5;
+/** Largo de cada mensaje (Kick y Twitch admiten 500). */
+const MESSAGE_LIMIT = 450;
+/** Largo de una respuesta suelta: lo que admite la columna. */
+const REPLY_LIMIT = 300;
+const SEPARATOR = " · ";
+
+// ¿Se puede escribir en cada plataforma? Se recuerda un minuto para no
+// consultarlo con cada mensaje del chat.
+const CAN_SEND_TTL_MS = 60_000;
+const canSendCache = new Map<ChatPlatform, { value: boolean; expiresAt: number }>();
+// Sin la migración 0050 no hay cola: se vuelve a mirar pasado un minuto.
+let outboxMissingUntil = 0;
+
+async function canSend(platform: ChatPlatform): Promise<boolean> {
+  const hit = canSendCache.get(platform);
+  if (hit && Date.now() < hit.expiresAt) return hit.value;
+  const value = await canSendStreamerChat(platform);
+  canSendCache.set(platform, { value, expiresAt: Date.now() + CAN_SEND_TTL_MS });
+  return value;
+}
+
+/** Texto de una sola línea, sin espacios de más y recortado. */
+export function cleanChatText(text: string, limit = REPLY_LIMIT): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
+}
+
+/**
+ * Junta las respuestas en los menos mensajes posibles, separadas por « · »,
+ * sin partir ninguna y sin pasar del largo de un mensaje.
+ */
+export function groupChatTexts(texts: string[], limit = MESSAGE_LIMIT): string[] {
+  const messages: string[] = [];
+  let current = "";
+  for (const raw of texts) {
+    const text = cleanChatText(raw, limit);
+    if (!text) continue;
+    if (!current) current = text;
+    else if (current.length + SEPARATOR.length + text.length <= limit) current += SEPARATOR + text;
+    else {
+      messages.push(current);
+      current = text;
+    }
+  }
+  if (current) messages.push(current);
+  return messages;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function claim(platform: ChatPlatform): Promise<{ texts: string[]; wait: number } | null> {
+  const { data, error } = await getSupabaseAdmin().rpc("chat_outbox_claim", {
+    p_platform: platform,
+    p_min_gap: GAP_SECONDS,
+  });
+  if (error) {
+    if (isMissingFunction(error, "chat_outbox_claim")) outboxMissingUntil = Date.now() + 60_000;
+    else console.error("[CHAT] no se pudo leer la cola de respuestas:", error.message);
+    return null;
+  }
+  const row = data as { texts?: unknown; wait?: unknown } | null;
+  return {
+    texts: Array.isArray(row?.texts) ? row.texts.map(String) : [],
+    wait: Number(row?.wait) || 0,
+  };
+}
+
+/**
+ * Manda lo que haya pendiente en esa plataforma. Si el último mensaje salió
+ * hace menos de 5 segundos, espera lo que falte y lo intenta una vez más (así
+ * las respuestas que llegan mientras tanto salen juntas). Pensada para
+ * ejecutarse en segundo plano (`after`).
+ */
+export async function flushChat(platform: ChatPlatform): Promise<ChatSendResult | "nothing"> {
+  if (Date.now() < outboxMissingUntil) return "nothing";
+  try {
+    let claimed = await claim(platform);
+    // Hasta dos esperas: si otro servidor acaba de mandar un mensaje, lo que
+    // quede pendiente sale en el siguiente hueco.
+    for (let tries = 0; tries < 2 && claimed && claimed.texts.length === 0 && claimed.wait > 0; tries++) {
+      await sleep(Math.min(claimed.wait, GAP_SECONDS) * 1000 + 250);
+      claimed = await claim(platform);
+    }
+    if (!claimed || claimed.texts.length === 0) return "nothing";
+
+    let result: ChatSendResult = "sent";
+    // Como mucho tres mensajes seguidos: lo que no quepa se pierde antes que inundar el chat.
+    for (const message of groupChatTexts(claimed.texts).slice(0, 3)) {
+      const sent = await sendStreamerChat(platform, message);
+      if (sent !== "sent") result = sent;
+    }
+    return result;
+  } catch (error) {
+    console.error("[CHAT] fallo al enviar las respuestas:", error);
+    return "failed";
+  }
+}
+
+/** Apunta una respuesta para esa plataforma. false si el bot no puede escribir ahí. */
+export async function queueChatText(platform: ChatPlatform, text: string): Promise<boolean> {
+  const clean = cleanChatText(text);
+  if (!clean || Date.now() < outboxMissingUntil) return false;
+  try {
+    if (!(await canSend(platform))) return false;
+    const { error } = await getSupabaseAdmin()
+      .from("chat_outbox")
+      .insert({ platform, text: clean, created_at: Math.floor(Date.now() / 1000) });
+    if (error) {
+      if (isMissingTable(error, "chat_outbox")) outboxMissingUntil = Date.now() + 60_000;
+      else console.error("[CHAT] no se pudo apuntar la respuesta:", error.message);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("[CHAT] no se pudo apuntar la respuesta:", error);
+    return false;
+  }
+}
+
+/** Contesta en la plataforma desde la que llegó el comando (agrupado con las demás respuestas). */
+export async function replyInChat(platform: ChatPlatform, text: string): Promise<void> {
+  if (await queueChatText(platform, text)) await flushChat(platform);
+}
+
+/**
+ * Aviso para todo el chat (cierre o resultado de una predicción, lluvia): va a
+ * las plataformas donde el bot puede escribir. Con una función se puede cambiar
+ * el texto según la plataforma (en Twitch no se ponen enlaces).
+ */
+export async function announceInChat(text: string | ((platform: ChatPlatform) => string)): Promise<void> {
+  await Promise.all(
+    CHAT_PLATFORMS.map(async (platform) => {
+      const message = typeof text === "function" ? text(platform) : text;
+      if (await queueChatText(platform, message)) await flushChat(platform);
+    })
+  );
+}

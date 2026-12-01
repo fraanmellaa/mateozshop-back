@@ -13,7 +13,6 @@ import {
   EconomySettings,
   economyIssues,
   economySettingsSchema,
-  RAIN_KINDS,
 } from "@/app/utils/economy/schema";
 
 type Draft = Record<string, unknown>;
@@ -355,17 +354,11 @@ export default function PageBody({
         )}
 
         {section(
-          "Eventos del directo",
-          "Los lanza el streamer o un moderador con !lluvia, !bigwin y !maxwin. Los cobra quien escribió en el chat en los minutos anteriores al comando. Máximo 0 = desactivado.",
+          "Puntos en directo",
+          "MateoZ o un moderador reparten la cantidad que quieran con «!lluvia 50» en el chat o con un botón del Stream Deck, las veces que quieran. Los cobra quien escribió en el chat en los minutos anteriores. El tope es por día (hora de Andorra): la suma de lo repartido no lo supera, así que nadie cobra más que eso en un día. Tope 0 = desactivado.",
           <>
-            {RAIN_KINDS.map((kind) => (
-              <div key={kind} className="space-y-3 rounded-md border p-3">
-                <p className="text-sm font-medium">!{kind}</p>
-                {num(`rain.${kind}.points`, "Puntos por persona")}
-                {num(`rain.${kind}.windowMinutes`, "Minutos anteriores de chat")}
-                {num(`rain.${kind}.maxPerStream`, "Máximo por directo")}
-              </div>
-            ))}
+            {num("streamPoints.dailyCap", "Tope diario por persona")}
+            {num("streamPoints.windowMinutes", "Minutos anteriores de chat")}
           </>
         )}
 

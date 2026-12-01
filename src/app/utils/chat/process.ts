@@ -1,9 +1,10 @@
 import { createHash } from "crypto";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import type { RainKind } from "@/app/utils/economy/schema";
 import { updatePlatformUsername } from "@/app/utils/users";
 
+import { type ChatCommand, isChatCommand, parseChatCommand } from "./commands";
+import type { ChatCommandContext } from "./run";
 import { getAntiFarmSettings, type AntiFarmSettings } from "./settings";
 
 export type Platform = "kick" | "twitch";
@@ -75,33 +76,34 @@ export type ChatOutcome = {
   linked: boolean;
   /** El mensaje contó como actividad. */
   counted: boolean;
-  /** Evento (lluvia, big win o max win) pedido por alguien autorizado. */
-  command: RainKind | null;
+  /** Comando del mensaje, si lo es y está bien escrito (lo ejecuta `runChatCommand`). */
+  command: ChatCommand | null;
+  /** Datos de quien lo manda, para ejecutar el comando. */
+  context: ChatCommandContext;
 };
-
-/** Comando exacto: `!lluvia`, `!bigwin` o `!maxwin` solas (sin distinguir mayúsculas). */
-export function parseRainCommand(text: string): RainKind | null {
-  const word = text.trim().toLowerCase();
-  if (word === "!lluvia") return "lluvia";
-  if (word === "!bigwin") return "bigwin";
-  if (word === "!maxwin") return "maxwin";
-  return null;
-}
 
 /**
  * Procesa un mensaje de chat ya verificado y deduplicado: mapea al usuario
  * vinculado (los no vinculados y los baneados se ignoran), actualiza el nombre
  * guardado si cambió y registra la actividad aplicando el anti-farmeo.
- * Los comandos de lluvia solo se devuelven si el emisor es el streamer o un
- * moderador; los ejecuta quien llama (los emisores no tienen por qué estar
- * vinculados a un usuario de la tienda).
+ * Los comandos (`!lluvia`, `!bet`, `!paga`, `!puntos`) se devuelven sin
+ * ejecutar: lo hace quien llama, en segundo plano, con `runChatCommand`. Quien
+ * los manda no tiene por qué estar vinculado (un moderador puede lanzar una
+ * lluvia sin cuenta en la tienda).
  */
 export async function processChatMessage(message: ChatMessage): Promise<ChatOutcome> {
-  const authorized = message.isStreamer || message.isModerator;
-  const command = authorized ? parseRainCommand(message.text) : null;
+  const command = parseChatCommand(message.text);
 
   const user = await findLinkedUser(message.platform, message.chatterId);
-  if (!user || user.is_banned) return { linked: Boolean(user), counted: false, command };
+  const context: ChatCommandContext = {
+    platform: message.platform,
+    messageId: message.messageId,
+    chatterId: message.chatterId,
+    chatterName: message.chatterName,
+    authorized: message.isStreamer || message.isModerator,
+    user: user ? { id: user.id, is_banned: user.is_banned } : null,
+  };
+  if (!user || user.is_banned) return { linked: Boolean(user), counted: false, command, context };
 
   if (message.chatterName && user.username !== message.chatterName) {
     try {
@@ -113,7 +115,7 @@ export async function processChatMessage(message: ChatMessage): Promise<ChatOutc
   }
 
   // Los comandos no cuentan como actividad.
-  if (command || parseRainCommand(message.text)) return { linked: true, counted: false, command };
+  if (command || isChatCommand(message.text)) return { linked: true, counted: false, command, context };
 
   const rules = await getAntiFarmSettings();
   const { data, error } = await getSupabaseAdmin().rpc("chat_register_message", {
@@ -127,5 +129,5 @@ export async function processChatMessage(message: ChatMessage): Promise<ChatOutc
   });
   if (error) throw error;
 
-  return { linked: true, counted: data === true, command };
+  return { linked: true, counted: data === true, command, context };
 }

@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { type PredictionSlot, setPredictionSlot } from "@/app/utils/classicPredictions";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
 
 import {
@@ -7,6 +8,7 @@ import {
   DEFAULT_STREAM_PREDICTION_SETTINGS,
   type StreamPredictionKind,
   type StreamPredictionSettings,
+  type StreamPredictionUnit,
   streamPredictionSettingsSchema,
 } from "./schema";
 
@@ -30,6 +32,9 @@ export type AdminStreamPrediction = {
   options: string[];
   status: StreamPredictionStatus;
   winnerPoints: number;
+  /** Unidad del número: € o x. */
+  unit: StreamPredictionUnit;
+  slot: PredictionSlot | null;
   streamStartedAt: number;
   resultOption: number | null;
   resultNumber: number | null;
@@ -80,6 +85,7 @@ const SQL_ERRORS: Record<string, number> = {
   PREDICTION_NOT_CLOSED: 409,
   PREDICTION_RESOLVED: 409,
   ALREADY_VOTED: 409,
+  NO_PREDICTION: 404,
   USER_BANNED: 403,
   USER_NOT_FOUND: 404,
 };
@@ -176,6 +182,20 @@ export async function getPublicStreamPredictionRules() {
 const toNumber = (value: unknown): number | null =>
   value === null || value === undefined || value === "" ? null : Number(value);
 
+const toUnit = (value: unknown): StreamPredictionUnit => (value === "x" ? "x" : "€");
+
+function toSlot(raw: unknown): PredictionSlot | null {
+  const slot = raw as Partial<PredictionSlot> | null;
+  if (!slot || !slot.name) return null;
+  return {
+    id: Number(slot.id),
+    name: String(slot.name),
+    provider: String(slot.provider ?? ""),
+    image: slot.image ? String(slot.image) : null,
+    bet: toNumber(slot.bet),
+  };
+}
+
 /**
  * Listado del panel. `available: false` si la migración 0038 no está aplicada
  * (el panel lo avisa en vez de romperse).
@@ -194,6 +214,8 @@ export async function listStreamPredictions(): Promise<{
         ...(row as unknown as AdminStreamPrediction),
         id: Number(row.id),
         options: Array.isArray(row.options) ? (row.options as string[]) : [],
+        unit: toUnit(row.unit),
+        slot: toSlot(row.slot),
         resultNumber: toNumber(row.resultNumber),
         votes: Number(row.votes) || 0,
         optionVotes: Array.isArray(row.optionVotes) ? (row.optionVotes as unknown[]).map(Number) : null,
@@ -266,7 +288,16 @@ export async function createStreamPrediction(
   if (!result.ok || !result.id) {
     throw new StreamPredictionError(result.reason || "INVALID_PREDICTION", 409);
   }
-  return { id: Number(result.id) };
+  const id = Number(result.id);
+
+  // Unidad y slot (migración 0049) van aparte: sin la migración la predicción
+  // se abre igual, en € y sin slot.
+  if (input.unit && input.unit !== "€") {
+    const { error } = await getSupabaseAdmin().from("stream_predictions").update({ unit: input.unit }).eq("id", id);
+    if (error) console.error(`[PREDICTIONS] no se pudo guardar la unidad de la predicción ${id}:`, error.message);
+  }
+  await setPredictionSlot("stream_predictions", id, input.slotId ?? null, input.slotBet ?? null);
+  return { id };
 }
 
 export async function closeStreamPrediction(id: number): Promise<void> {
@@ -309,4 +340,76 @@ export async function voteStreamPrediction(
     p_option: vote.option ?? null,
     p_number: vote.number ?? null,
   });
+}
+
+/**
+ * Voto desde el chat (`!paga 350`): a la predicción de número que esté abierta.
+ * Una vez por persona, como desde la extensión.
+ */
+export async function voteStreamPredictionFromChat(
+  userId: number,
+  number: number
+): Promise<{ predictionId: number; unit: StreamPredictionUnit; number: number }> {
+  const data = await rpc<{ predictionId: number; unit: string; number: unknown }>("stream_prediction_chat_vote", {
+    p_user_id: userId,
+    p_number: number,
+  });
+  return { predictionId: Number(data.predictionId), unit: toUnit(data.unit), number: Number(data.number) };
+}
+
+// ───────────── overlay de OBS ─────────────
+
+type OverlayVote = { name: string; number: number };
+
+/** Lo que enseña el overlay «¿Cuánto paga el bono?». */
+export type StreamOverlayPrediction = {
+  id: number;
+  status: "open" | "closed" | "resolved";
+  question: string;
+  unit: StreamPredictionUnit;
+  winnerPoints: number;
+  votes: number;
+  median: number | null;
+  /** Los 10 últimos votos, del más nuevo al más viejo. */
+  recent: Array<OverlayVote & { id: number }>;
+  result: number | null;
+  winner: OverlayVote | null;
+  /** Los 5 más cerca del resultado. */
+  closest: OverlayVote[];
+  slot: PredictionSlot | null;
+};
+
+/**
+ * La predicción de número en marcha o, durante `resultSeconds`, la última
+ * resuelta. null si no hay ninguna o falta la migración 0049.
+ */
+export async function getStreamOverlayPrediction(resultSeconds = 60): Promise<StreamOverlayPrediction | null> {
+  let row: Record<string, unknown> | null;
+  try {
+    row = await rpc<Record<string, unknown> | null>("stream_prediction_overlay", { p_result_seconds: resultSeconds });
+  } catch (error) {
+    if (error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE") return null;
+    throw error;
+  }
+  if (!row) return null;
+
+  const vote = (raw: unknown): OverlayVote => {
+    const value = raw as { name?: unknown; number?: unknown };
+    return { name: String(value?.name ?? ""), number: Number(value?.number) || 0 };
+  };
+  const list = (raw: unknown) => (Array.isArray(raw) ? raw : []);
+  return {
+    id: Number(row.id),
+    status: row.status as StreamOverlayPrediction["status"],
+    question: String(row.question ?? ""),
+    unit: toUnit(row.unit),
+    winnerPoints: Number(row.winnerPoints) || 0,
+    votes: Number(row.votes) || 0,
+    median: toNumber(row.median),
+    recent: list(row.recent).map((raw) => ({ id: Number((raw as { id?: unknown }).id), ...vote(raw) })),
+    result: toNumber(row.result),
+    winner: row.winner ? vote(row.winner) : null,
+    closest: list(row.closest).map(vote),
+    slot: toSlot(row.slot),
+  };
 }

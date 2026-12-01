@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { slotFields } from "@/app/utils/classicPredictions/schema";
+
 /**
  * Predicciones del directo (no confundir con los Pronósticos deportivos de
  * `utils/predictions`). Módulo puro: lo usan el servidor y el panel.
@@ -25,6 +27,10 @@ export const DEFAULT_STREAM_PREDICTION_SETTINGS: StreamPredictionSettings = {
 export const STREAM_PREDICTION_KINDS = ["options", "number"] as const;
 export type StreamPredictionKind = (typeof STREAM_PREDICTION_KINDS)[number];
 
+/** En qué se mide el número de una predicción: euros o multiplicador. */
+export const STREAM_PREDICTION_UNITS = ["€", "x"] as const;
+export type StreamPredictionUnit = (typeof STREAM_PREDICTION_UNITS)[number];
+
 export const MAX_OPTIONS = 6;
 const NUMBER_LIMIT = 999_999_999;
 
@@ -42,6 +48,9 @@ export const createStreamPredictionSchema = z
     question: z.string().trim().min(3, "La pregunta es demasiado corta").max(200),
     kind: z.enum(STREAM_PREDICTION_KINDS),
     options: z.array(z.string().trim().min(1).max(60)).max(MAX_OPTIONS).optional(),
+    /** Unidad del número (por defecto €, que es como se hacen estas predicciones). */
+    unit: z.enum(STREAM_PREDICTION_UNITS).optional(),
+    ...slotFields,
   })
   .superRefine((value, ctx) => {
     if (value.kind !== "options") return;

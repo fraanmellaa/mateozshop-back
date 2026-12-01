@@ -14,6 +14,8 @@ export default function ImageField({
   onChange,
   onBusy,
   emptyHint,
+  folder,
+  uploadOnly = false,
 }: {
   value: string;
   onChange: (url: string) => void;
@@ -21,6 +23,10 @@ export default function ImageField({
   onBusy?: (busy: boolean) => void;
   /** Qué se ve en la web si no hay imagen. */
   emptyHint: string;
+  /** Carpeta del almacén (por defecto, la de las cajas). */
+  folder?: "cajas" | "slots";
+  /** Sin campo para pegar una dirección: la imagen solo se puede subir. */
+  uploadOnly?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -34,6 +40,7 @@ export default function ImageField({
     try {
       const body = new FormData();
       body.set("file", file);
+      if (folder) body.set("folder", folder);
       const response = await fetch("/api/admin/uploads/box-image", { method: "POST", body });
       const payload = await response.json().catch(() => null);
       if (response.ok && payload?.url) onChange(payload.url);
@@ -76,12 +83,14 @@ export default function ImageField({
           />
         </div>
       </div>
-      <Input
-        type="url"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="O pega aquí la dirección de la imagen (https://...)"
-      />
+      {!uploadOnly && (
+        <Input
+          type="url"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="O pega aquí la dirección de la imagen (https://...)"
+        />
+      )}
       <p className="text-xs text-muted-foreground">
         PNG, JPG o WebP de hasta 5 MB; mejor con fondo transparente. {emptyHint}
       </p>

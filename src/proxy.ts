@@ -9,12 +9,19 @@ import { safeEqual } from "@/lib/env";
 const PUBLIC_API_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/kick/live"];
 // Los webhooks (Kick, Twitch, Telegram) los firma la plataforma de origen: cada
 // handler verifica esa firma o secreto.
+// El Stream Deck y los overlays de OBS llevan su propia clave en la URL.
 const SELF_AUTH_API_PREFIXES = [
   "/api/cron/",
   "/api/extension/",
+  "/api/overlay/",
+  "/api/streamdeck",
   "/api/tasks/",
   "/api/webhooks/",
 ];
+
+// Overlays de OBS (public/overlay/): páginas sueltas sin datos dentro. Lo que
+// enseñan lo piden a /api/overlay/… con su clave, así que se sirven sin sesión.
+const PUBLIC_PAGE_PREFIXES = ["/overlay/"];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -75,7 +82,7 @@ export async function proxy(request: NextRequest) {
       : unauthorized();
   }
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || PUBLIC_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
   }
 

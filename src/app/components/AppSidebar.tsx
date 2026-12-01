@@ -20,6 +20,7 @@ import {
   BadgeCheck,
   Vote,
   ChartColumn,
+  Clapperboard,
   Dices,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -109,6 +110,11 @@ const items = [
     title: "Predicciones (Classic)",
     url: "/classic-predictions",
     icon: Dices,
+  },
+  {
+    title: "Slots",
+    url: "/slots",
+    icon: Clapperboard,
   },
   {
     title: "Pronósticos",

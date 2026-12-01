@@ -1,19 +1,24 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
 
-import type {
-  ClassicLockMode,
-  ClassicSide,
-  ClassicTemplateInput,
-  CreateClassicPredictionInput,
+import {
+  CLASSIC_MAX_OPTIONS,
+  type ClassicLockMode,
+  type ClassicSide,
+  type ClassicTemplateInput,
+  type CreateClassicPredictionInput,
 } from "./schema";
 
 /**
- * Predicciones (Classic): dos opciones, cada usuario pone puntos normales a
- * una y, cuando el admin da el resultado, el bote entero se reparte entre los
+ * Predicciones (Classic): de 2 a 6 opciones, cada usuario pone puntos normales
+ * a una y, cuando el admin da el resultado, el bote entero se reparte entre los
  * que acertaron en proporción a lo que puso cada uno. Anular devuelve los
  * puntos. Toda la lógica vive en las funciones SQL `classic_prediction_*`
- * (migración 0042); aquí solo se llaman y se traducen sus errores.
+ * (migraciones 0042 y 0049); aquí solo se llaman y se traducen sus errores.
+ *
+ * Con la 0049 sin aplicar todo sigue funcionando como antes, con dos opciones:
+ * las lecturas montan la lista de opciones a partir de A y B, y las escrituras
+ * llaman a las funciones de antes.
  *
  * La votación se cierra a mano, con temporizador o al acabar el directo. Las
  * plantillas son predicciones de serie que se abren solas en cada directo
@@ -25,10 +30,33 @@ import type {
 
 export type ClassicStatus = "open" | "locked" | "resolved" | "cancelled";
 
+export type ClassicOption = {
+  text: string;
+  /** Puntos puestos a esta opción y cuánta gente. */
+  pool: number;
+  bettors: number;
+};
+
+/** Slot (bono) del que va una predicción. */
+export type PredictionSlot = {
+  id: number;
+  name: string;
+  provider: string;
+  image: string | null;
+  /** Apuesta del bono en €, si se indicó. */
+  bet: number | null;
+};
+
 /** Una predicción tal como la devuelven las lecturas SQL. */
 export type ClassicPrediction = {
   id: number;
   title: string;
+  /** Las opciones, en orden (A, B, C…). */
+  options: ClassicOption[];
+  /** Posición de la opción ganadora, o null si aún no hay resultado. */
+  winnerIndex: number | null;
+  slot: PredictionSlot | null;
+  // Lo de cuando solo había dos opciones: se sigue mandando a la extensión ya instalada.
   optionA: string;
   optionB: string;
   lockMode: ClassicLockMode;
@@ -57,6 +85,8 @@ export type ClassicPrediction = {
 
 export type ClassicMyBet = {
   side: ClassicSide;
+  /** Posición de la opción a la que jugó. */
+  option: number;
   amount: number;
   /** Lo cobrado (o devuelto) al terminar. */
   payout: number;
@@ -73,6 +103,7 @@ export type AdminClassicPrediction = ClassicPrediction & {
 export type ClassicTemplate = {
   id: number;
   title: string;
+  options: string[];
   optionA: string;
   optionB: string;
   minBet: number;
@@ -107,6 +138,7 @@ const SQL_ERRORS: Record<string, number> = {
   PREDICTION_CLOSED: 409,
   PREDICTION_FINISHED: 409,
   SIDE_LOCKED: 409,
+  NO_PREDICTION: 404,
   PAYOUT_TOO_LARGE: 409,
   USER_NOT_FOUND: 404,
   USER_BANNED: 403,
@@ -116,13 +148,14 @@ const SQL_ERRORS: Record<string, number> = {
 /** Mensajes para el panel. */
 export const CLASSIC_PREDICTION_MESSAGES: Record<string, string> = {
   NOT_AVAILABLE: "Falta aplicar la migración 0042 en Supabase.",
+  MIGRATION_0049: "Para usar más de dos opciones hay que aplicar la migración 0049 en Supabase.",
   NOT_LIVE: "Esa opción solo vale con el directo encendido.",
   TOO_MANY_ACTIVE: "Hay demasiadas predicciones en marcha. Da el resultado de alguna o anúlala.",
   TOO_MANY_TEMPLATES: "Ya hay 20 predicciones de serie. Borra alguna antes de crear otra.",
   TEMPLATE_NOT_FOUND: "Esa predicción de serie ya no existe.",
   RESET_IN_PROGRESS: "Hay un reinicio mensual en curso. Vuelve a intentarlo cuando termine.",
-  INVALID_PREDICTION: "Revisa la pregunta, las dos opciones y los límites de puntos.",
-  INVALID_RESULT: "Elige cuál de las dos opciones ha ganado.",
+  INVALID_PREDICTION: "Revisa la pregunta, las opciones (de 2 a 6, sin repetir) y los límites de puntos.",
+  INVALID_RESULT: "Elige cuál de las opciones ha ganado.",
   PREDICTION_NOT_FOUND: "Esa predicción ya no existe.",
   PREDICTION_FINISHED: "Esa predicción ya está terminada.",
   PAYOUT_TOO_LARGE: "El premio de algún usuario es demasiado grande para pagarlo. Anula la predicción.",
@@ -148,12 +181,15 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
     if (isMissingMigration(error)) throw new ClassicPredictionError("NOT_AVAILABLE", 503);
     const message = String(error.message || "").trim();
     if (message in SQL_ERRORS) {
-      // BET_OUT_OF_RANGE trae en DETAIL «mínimo:máximo» que aún puede poner.
-      const range = message === "BET_OUT_OF_RANGE" ? /^(\d+):(\d+)$/.exec(String(error.details || "")) : null;
+      // BET_OUT_OF_RANGE trae en DETAIL «mínimo:máximo» que aún puede poner;
+      // SIDE_LOCKED, la posición de la opción a la que ya jugó.
+      const details = String(error.details || "");
+      const range = message === "BET_OUT_OF_RANGE" ? /^(\d+):(\d+)$/.exec(details) : null;
+      const locked = message === "SIDE_LOCKED" && /^\d$/.test(details) ? { option: Number(details) } : {};
       throw new ClassicPredictionError(
         message,
         SQL_ERRORS[message],
-        range ? { min: Number(range[1]), max: Number(range[2]) } : {}
+        range ? { min: Number(range[1]), max: Number(range[2]) } : locked
       );
     }
     throw new Error(`Classic prediction RPC ${fn} failed: ${message || "unknown error"}`);
@@ -163,6 +199,26 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 
 const isNotAvailable = (error: unknown) =>
   error instanceof ClassicPredictionError && error.code === "NOT_AVAILABLE";
+
+/**
+ * Llama a la función de la 0049 y, si aún no existe, a la de antes (solo vale
+ * para dos opciones: `legacy` es null cuando la petición necesita la 0049).
+ */
+async function rpcWithLegacy<T>(
+  fn: string,
+  args: Record<string, unknown>,
+  legacy: { fn: string; args: Record<string, unknown> } | null
+): Promise<T> {
+  try {
+    return await rpc<T>(fn, args);
+  } catch (error) {
+    if (!isNotAvailable(error)) throw error;
+    if (!legacy) throw new ClassicPredictionError("MIGRATION_0049", 503);
+    return rpc<T>(legacy.fn, legacy.args);
+  }
+}
+
+const sideOf = (option: number) => String.fromCharCode(97 + option) as ClassicSide;
 
 // ───────────── directo: predicciones de serie ─────────────
 
@@ -182,14 +238,59 @@ export async function syncClassicPredictions(): Promise<number> {
 
 // ───────────── lecturas ─────────────
 
-/** Los botes llegan como bigint: a número. */
-function normalize<T extends ClassicPrediction>(row: T): T {
+function normalizeSlot(raw: unknown): PredictionSlot | null {
+  const slot = raw as Partial<PredictionSlot> | null;
+  if (!slot || !slot.name) return null;
+  return {
+    id: Number(slot.id),
+    name: String(slot.name),
+    provider: String(slot.provider ?? ""),
+    image: slot.image ? String(slot.image) : null,
+    bet: slot.bet === null || slot.bet === undefined ? null : Number(slot.bet),
+  };
+}
+
+/**
+ * Deja la predicción con números (los botes llegan como bigint) y con la lista
+ * de opciones: si la lectura es de antes de la 0049, la monta con A y B.
+ */
+export function normalizeClassic<T extends ClassicPrediction>(row: T): T {
+  const poolA = Number(row.poolA) || 0;
+  const poolB = Number(row.poolB) || 0;
+  const options: ClassicOption[] = Array.isArray(row.options)
+    ? row.options.slice(0, CLASSIC_MAX_OPTIONS).map((option) => ({
+        text: String(option.text ?? ""),
+        pool: Number(option.pool) || 0,
+        bettors: Number(option.bettors) || 0,
+      }))
+    : [
+        { text: String(row.optionA ?? ""), pool: poolA, bettors: Number(row.bettorsA) || 0 },
+        { text: String(row.optionB ?? ""), pool: poolB, bettors: Number(row.bettorsB) || 0 },
+      ];
+  const winnerIndex =
+    typeof row.winnerIndex === "number" ? row.winnerIndex : row.winner ? row.winner.charCodeAt(0) - 97 : null;
   return {
     ...row,
     id: Number(row.id),
-    poolA: Number(row.poolA) || 0,
-    poolB: Number(row.poolB) || 0,
+    options,
+    winnerIndex,
+    slot: normalizeSlot(row.slot),
+    poolA,
+    poolB,
     paidTotal: Number(row.paidTotal) || 0,
+  };
+}
+
+function normalizeMyBet(bet: ClassicMyBet | null): ClassicMyBet | null {
+  if (!bet) return null;
+  return { ...bet, option: typeof bet.option === "number" ? bet.option : bet.side.charCodeAt(0) - 97 };
+}
+
+function normalizeTemplate(template: ClassicTemplate): ClassicTemplate {
+  return {
+    ...template,
+    id: Number(template.id),
+    options: Array.isArray(template.options) ? template.options.map(String) : [template.optionA, template.optionB],
   };
 }
 
@@ -209,7 +310,11 @@ export async function listClassicPredictionsForUser(userId: number): Promise<{
       "classic_prediction_user_list",
       { p_user_id: userId }
     );
-    return { now: Number(data.now), live: Boolean(data.live), items: (data.items ?? []).map(normalize) };
+    return {
+      now: Number(data.now),
+      live: Boolean(data.live),
+      items: (data.items ?? []).map((item) => ({ ...normalizeClassic(item), myBet: normalizeMyBet(item.myBet) })),
+    };
   } catch (error) {
     if (isNotAvailable(error)) return { now: Math.floor(Date.now() / 1000), live: false, items: [] };
     throw error;
@@ -236,8 +341,8 @@ export async function listClassicPredictionsForAdmin(): Promise<{
       available: true,
       now: Number(data.now),
       live: Boolean(data.live),
-      templates: (data.templates ?? []).map((t) => ({ ...t, id: Number(t.id) })),
-      items: (data.items ?? []).map(normalize),
+      templates: (data.templates ?? []).map(normalizeTemplate),
+      items: (data.items ?? []).map(normalizeClassic),
     };
   } catch (error) {
     if (isNotAvailable(error)) {
@@ -251,16 +356,24 @@ export async function listClassicPredictionsForAdmin(): Promise<{
 
 /** Crea (id null) o edita una predicción de serie. */
 export async function saveClassicTemplate(id: number | null, input: ClassicTemplateInput): Promise<{ id: number }> {
-  const saved = await rpc<number>("classic_prediction_template_save", {
+  const common = {
     p_id: id,
     p_title: input.title,
-    p_option_a: input.optionA,
-    p_option_b: input.optionB,
     p_min_bet: input.minBet,
     p_max_bet: input.maxBet,
     p_is_active: input.isActive,
     p_sort_order: input.sortOrder ?? 0,
-  });
+  };
+  const saved = await rpcWithLegacy<number>(
+    "classic_prediction_template_save_options",
+    { ...common, p_options: input.options },
+    input.options.length === 2
+      ? {
+          fn: "classic_prediction_template_save",
+          args: { ...common, p_option_a: input.options[0], p_option_b: input.options[1] },
+        }
+      : null
+  );
   return { id: Number(saved) };
 }
 
@@ -282,20 +395,27 @@ export async function createClassicPrediction(
 ): Promise<{ id: number }> {
   if (await isResetBlocking()) throw new ClassicPredictionError("RESET_IN_PROGRESS", 409);
 
-  const result = await rpc<{ ok: boolean; id?: number; reason?: string }>("classic_prediction_create", {
+  const common = {
     p_title: input.title,
-    p_option_a: input.optionA,
-    p_option_b: input.optionB,
     p_lock_mode: input.lockMode,
     p_seconds: input.lockMode === "timer" ? (input.seconds ?? null) : null,
     p_min_bet: input.minBet,
     p_max_bet: input.maxBet,
     p_admin: admin,
-  });
+  };
+  const result = await rpcWithLegacy<{ ok: boolean; id?: number; reason?: string }>(
+    "classic_prediction_create_options",
+    { ...common, p_options: input.options },
+    input.options.length === 2
+      ? { fn: "classic_prediction_create", args: { ...common, p_option_a: input.options[0], p_option_b: input.options[1] } }
+      : null
+  );
   if (!result.ok || !result.id) {
     throw new ClassicPredictionError(result.reason || "INVALID_PREDICTION", 409);
   }
-  return { id: Number(result.id) };
+  const id = Number(result.id);
+  await setPredictionSlot("classic_predictions", id, input.slotId ?? null, input.slotBet ?? null);
+  return { id };
 }
 
 /** Cierra la votación: ya no se puede jugar; queda esperando el resultado. */
@@ -304,13 +424,16 @@ export async function lockClassicPrediction(id: number, admin: string): Promise<
 }
 
 /** Anula la predicción y devuelve a cada uno lo que puso. */
-export async function cancelClassicPrediction(id: number, admin: string): Promise<{ refunded: number }> {
-  const data = await rpc<{ refunded: number }>("classic_prediction_cancel", {
+export async function cancelClassicPrediction(
+  id: number,
+  admin: string
+): Promise<{ refunded: number; duplicate: boolean }> {
+  const data = await rpc<{ refunded: number; duplicate?: boolean }>("classic_prediction_cancel", {
     p_prediction_id: id,
     p_admin: admin,
     p_reason: "admin",
   });
-  return { refunded: Number(data.refunded) || 0 };
+  return { refunded: Number(data.refunded) || 0, duplicate: Boolean(data.duplicate) };
 }
 
 /**
@@ -319,24 +442,47 @@ export async function cancelClassicPrediction(id: number, admin: string): Promis
  */
 export async function resolveClassicPrediction(
   id: number,
-  winner: ClassicSide,
+  /** Posición de la opción ganadora (0 = A). */
+  option: number,
   admin: string
-): Promise<{ winner: ClassicSide | null; paid: number; winners: number; refunded: boolean; cancelled: boolean }> {
+): Promise<{
+  winner: ClassicSide | null;
+  winnerIndex: number | null;
+  paid: number;
+  winners: number;
+  /** Bote total que se jugó. */
+  total: number;
+  refunded: boolean;
+  cancelled: boolean;
+  duplicate: boolean;
+}> {
   if (await isResetBlocking()) throw new ClassicPredictionError("RESET_IN_PROGRESS", 409);
 
-  const data = await rpc<{
+  const data = await rpcWithLegacy<{
     winner: ClassicSide | null;
+    winnerIndex?: number | null;
     paid: number;
     winners?: number;
+    total?: number;
     refunded: boolean;
     cancelled?: boolean;
-  }>("classic_prediction_resolve", { p_prediction_id: id, p_winner: winner, p_admin: admin });
+    duplicate?: boolean;
+  }>(
+    "classic_prediction_resolve_option",
+    { p_prediction_id: id, p_winner: option, p_admin: admin },
+    option <= 1
+      ? { fn: "classic_prediction_resolve", args: { p_prediction_id: id, p_winner: sideOf(option), p_admin: admin } }
+      : null
+  );
   return {
     winner: data.winner ?? null,
+    winnerIndex: typeof data.winnerIndex === "number" ? data.winnerIndex : data.winner ? data.winner.charCodeAt(0) - 97 : null,
     paid: Number(data.paid) || 0,
     winners: Number(data.winners) || 0,
+    total: Number(data.total) || 0,
     refunded: Boolean(data.refunded),
     cancelled: Boolean(data.cancelled),
+    duplicate: Boolean(data.duplicate),
   };
 }
 
@@ -353,25 +499,115 @@ export async function cancelOpenClassicPredictions(reason = "monthly_reset"): Pr
   }
 }
 
-// ───────────── jugada (extensión) ─────────────
+// ───────────── jugada (extensión y chat) ─────────────
 
 /**
  * Pone puntos a una opción (se descuentan al momento). La primera jugada fija
- * el lado; después solo se puede añadir al mismo. El baneo, el saldo y si la
- * votación sigue abierta los comprueba la función SQL.
+ * la opción; después solo se puede añadir a la misma. El baneo, el saldo y si
+ * la votación sigue abierta los comprueba la función SQL.
  */
 export async function betClassicPrediction(
   userId: number,
-  input: { predictionId: number; side: ClassicSide; amount: number; requestId: string }
+  /** `option`: posición de la opción (0 = A). */
+  input: { predictionId: number; option: number; amount: number; requestId: string }
 ): Promise<{ balance: number }> {
   if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
 
-  const data = await rpc<{ balance: number }>("classic_prediction_bet", {
+  const common = {
     p_user_id: userId,
     p_prediction_id: input.predictionId,
-    p_side: input.side,
     p_amount: input.amount,
     p_request_id: input.requestId,
-  });
+  };
+  const data = await rpcWithLegacy<{ balance: number }>(
+    "classic_prediction_bet_option",
+    { ...common, p_option: input.option, p_all: false },
+    input.option <= 1 ? { fn: "classic_prediction_bet", args: { ...common, p_side: sideOf(input.option) } } : null
+  );
   return { balance: Number(data.balance) || 0 };
+}
+
+export type ChatBetResult = {
+  predictionId: number;
+  option: number;
+  /** Lo que ha puesto con este mensaje y lo que lleva en total. */
+  added: number;
+  amount: number;
+  balance: number;
+  /** El mismo mensaje del chat llegó dos veces: no se ha cobrado otra vez. */
+  duplicate: boolean;
+};
+
+/**
+ * Jugada desde el chat (`!bet A 500`, `!bet A all`): va a la última predicción
+ * abierta en la que aún se puede jugar. Mismas reglas que desde la extensión.
+ * `requestId` sale del id del mensaje del chat: un reintento no cobra dos veces.
+ * Con `all` se pone todo el saldo (como mucho, hasta el máximo de la predicción).
+ */
+export async function betClassicFromChat(
+  userId: number,
+  input: { option: number; amount: number | null; all: boolean; requestId: string }
+): Promise<ChatBetResult> {
+  if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
+
+  const data = await rpcWithLegacy<Record<string, unknown>>(
+    "classic_prediction_chat_bet",
+    {
+      p_user_id: userId,
+      p_option: input.option,
+      p_amount: input.all ? null : input.amount,
+      p_request_id: input.requestId,
+      p_all: input.all,
+    },
+    null
+  );
+  return {
+    predictionId: Number(data.predictionId),
+    option: Number(data.option),
+    added: Number(data.added) || 0,
+    amount: Number(data.amount) || 0,
+    balance: Number(data.balance) || 0,
+    duplicate: Boolean(data.duplicate),
+  };
+}
+
+// ───────────── overlay de OBS ─────────────
+
+/**
+ * La predicción que enseña el overlay de apuestas: en la que se puede jugar
+ * ahora; si no hay, la última resuelta (durante `resultSeconds`); si no, la que
+ * espera resultado. null si no hay ninguna o falta la migración 0049.
+ */
+export async function getClassicOverlayPrediction(resultSeconds = 60): Promise<ClassicPrediction | null> {
+  try {
+    const row = await rpc<ClassicPrediction | null>("classic_prediction_overlay", { p_result_seconds: resultSeconds });
+    return row ? normalizeClassic(row) : null;
+  } catch (error) {
+    if (isNotAvailable(error)) return null;
+    throw error;
+  }
+}
+
+/** Una predicción por su id (para los avisos del chat al cerrarla o resolverla). */
+export async function getClassicPrediction(id: number): Promise<AdminClassicPrediction | null> {
+  const { items } = await listClassicPredictionsForAdmin();
+  return items.find((item) => item.id === id) ?? null;
+}
+
+// ───────────── slot de una predicción ─────────────
+
+/**
+ * Guarda el slot (y la apuesta) de una predicción recién abierta. Va aparte de
+ * la función que la crea: si falta la migración 0049 (no existe la columna) la
+ * predicción se abre igual, solo que sin slot.
+ */
+export async function setPredictionSlot(
+  table: "classic_predictions" | "stream_predictions",
+  id: number,
+  slotId: number | null,
+  slotBet: number | null
+): Promise<void> {
+  if (slotId === null) return;
+  const { error } = await getSupabaseAdmin().from(table).update({ slot_id: slotId, slot_bet: slotBet }).eq("id", id);
+  if (error) console.error(`[PREDICTIONS] no se pudo guardar el slot de la predicción ${id}:`, error.message);
 }

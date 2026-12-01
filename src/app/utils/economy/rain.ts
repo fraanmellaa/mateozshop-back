@@ -1,55 +1,131 @@
-import { rpc } from "./db";
+import { isMissingFunction } from "@/app/utils/products/currency";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+
 import { isResetBlocking } from "./monthly";
-import type { RainKind } from "./schema";
+import {
+  STREAM_BIGWIN_FROM,
+  STREAM_MAXWIN_FROM,
+  STREAM_POINTS_MAX,
+  type RainKind,
+} from "./schema";
 import { getEconomySettings } from "./settings";
 
-export type GrantRainInput = {
-  kind: RainKind;
-  issuer: { platform: "kick" | "twitch"; platformUserId: string };
+export type GrantStreamPointsInput = {
+  /** Puntos por persona que se piden. Si no caben en el tope diario, se da lo que queda. */
+  points: number;
+  /** Quién lo lanza: el chat de Kick o Twitch (id del emisor) o el Stream Deck. */
+  issuer: { platform: "kick" | "twitch" | "streamdeck"; id: string };
   /** Id del mensaje del webhook: un reintento con el mismo id no paga dos veces. */
   eventId?: string;
 };
 
-export type GrantRainResult = {
-  ok: boolean;
-  reason?: "LIMIT_REACHED" | "NOT_LIVE" | "DISABLED";
-  recipients?: number;
-  points?: number;
-};
+export type StreamPointsRefusal =
+  | "INVALID_AMOUNT" // no es un entero de 1 al tope diario
+  | "DISABLED" // tope a 0, o reinicio mensual en marcha
+  | "NOT_LIVE" // no hay directo
+  | "DAILY_CAP" // ya se ha repartido el tope de hoy
+  | "TOO_FAST" // el mismo emisor acaba de repartir (doble pulsación)
+  | "MIGRATION_MISSING"; // falta aplicar la migración 0048
 
-type RainRpc = {
+export type GrantStreamPointsResult =
+  | {
+      ok: true;
+      /** Puntos por persona que se han dado (pueden ser menos de los pedidos). */
+      points: number;
+      /** Personas que han cobrado. */
+      recipients: number;
+      /** Lo que queda hoy del tope diario. */
+      left: number;
+      /** Animación del overlay y motivo en el libro de puntos. */
+      kind: RainKind;
+    }
+  | { ok: false; reason: StreamPointsRefusal; left?: number };
+
+type GrantRpc = {
   ok: boolean;
-  reason?: "LIMIT_REACHED" | "NOT_LIVE";
+  reason?: "NOT_LIVE" | "DAILY_CAP" | "TOO_FAST";
+  kind?: RainKind;
   recipients?: number;
   points?: number;
+  left?: number;
 };
 
 /**
- * Reparte un evento (lluvia, big win o max win) entre quienes escribieron en el
- * chat dentro de la ventana ANTERIOR al comando (una vez por usuario aunque esté
- * en Kick y Twitch; sin baneados). Escribir después del comando no cuenta.
- * Comprueba directo abierto y el máximo por directo. Todo ocurre en una
- * transacción SQL (economy_grant_rain).
+ * Reparte puntos en directo (comando `!lluvia 50` o botón del Stream Deck)
+ * entre quienes escribieron en el chat dentro de la ventana ANTERIOR al
+ * reparto (una vez por usuario aunque esté en Kick y Twitch; sin baneados).
+ * La cantidad es libre; el límite es el tope diario: la suma de lo repartido
+ * en el día (hora de Andorra) no lo supera. Comprueba que hay directo. Todo
+ * ocurre en una transacción SQL (economy_grant_stream_points, migración 0048).
  */
-export async function grantRain(input: GrantRainInput): Promise<GrantRainResult> {
-  const settings = await getEconomySettings();
-  const rain = settings.rain[input.kind];
-  if (!rain || rain.points < 1 || rain.maxPerStream < 1) {
-    return { ok: false, reason: "DISABLED" };
+export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<GrantStreamPointsResult> {
+  const { streamPoints } = await getEconomySettings();
+  if (streamPoints.dailyCap < 1) return { ok: false, reason: "DISABLED" };
+  if (!Number.isInteger(input.points) || input.points < 1 || input.points > Math.min(streamPoints.dailyCap, STREAM_POINTS_MAX)) {
+    return { ok: false, reason: "INVALID_AMOUNT" };
   }
   // Durante el reinicio mensual no se reparte nada que el reinicio fuera a borrar.
   if (await isResetBlocking()) return { ok: false, reason: "DISABLED" };
 
-  const result = await rpc<RainRpc>("economy_grant_rain", {
-    p_kind: input.kind,
-    p_points: rain.points,
-    p_window_seconds: rain.windowMinutes * 60,
-    p_max: rain.maxPerStream,
+  const { data, error } = await getSupabaseAdmin().rpc("economy_grant_stream_points", {
+    p_points: input.points,
+    p_daily_cap: streamPoints.dailyCap,
+    p_window_seconds: streamPoints.windowMinutes * 60,
+    p_bigwin_from: STREAM_BIGWIN_FROM,
+    p_maxwin_from: STREAM_MAXWIN_FROM,
     p_issuer_platform: input.issuer.platform,
-    p_issuer_id: input.issuer.platformUserId,
+    p_issuer_id: input.issuer.id,
     p_event_id: input.eventId ?? null,
   });
+  if (error) {
+    if (isMissingFunction(error, "economy_grant_stream_points")) return { ok: false, reason: "MIGRATION_MISSING" };
+    throw new Error(`economy_grant_stream_points failed: ${error.message || "unknown error"}`);
+  }
 
-  if (!result.ok) return { ok: false, reason: result.reason };
-  return { ok: true, recipients: result.recipients ?? 0, points: result.points ?? rain.points };
+  const result = data as GrantRpc;
+  if (!result.ok) return { ok: false, reason: result.reason ?? "NOT_LIVE", left: result.left };
+  return {
+    ok: true,
+    points: result.points ?? input.points,
+    recipients: result.recipients ?? 0,
+    left: result.left ?? 0,
+    kind: result.kind ?? "lluvia",
+  };
+}
+
+export type StreamEvent = { id: number; tipo: RainKind; puntos: number };
+
+/** Los eventos de más de este tiempo ya no se enseñan: el overlay no repite repartos viejos. */
+const OVERLAY_MAX_AGE_SECONDS = 120;
+const OVERLAY_MAX_EVENTS = 20;
+
+/**
+ * Repartos para el overlay de monedas. Sin `since` (al abrir OBS) no devuelve
+ * ninguno, solo el último id, para que no se repita nada anterior. Con `since`,
+ * los posteriores a ese id, del más antiguo al más nuevo.
+ */
+export async function getStreamEvents(since: number | null): Promise<{ eventos: StreamEvent[]; ultimo: number }> {
+  const supabase = getSupabaseAdmin();
+  const { data: last, error: lastError } = await supabase
+    .from("rain_events")
+    .select("id")
+    .order("id", { ascending: false })
+    .limit(1);
+  if (lastError) throw lastError;
+  const ultimo = Number(last?.[0]?.id ?? 0);
+  if (since === null || since >= ultimo) return { eventos: [], ultimo };
+
+  const { data, error } = await supabase
+    .from("rain_events")
+    .select("id, kind, points")
+    .gt("id", since)
+    .gte("created_at", Math.floor(Date.now() / 1000) - OVERLAY_MAX_AGE_SECONDS)
+    .order("id", { ascending: true })
+    .limit(OVERLAY_MAX_EVENTS);
+  if (error) throw error;
+
+  return {
+    eventos: (data ?? []).map((row) => ({ id: Number(row.id), tipo: row.kind as RainKind, puntos: Number(row.points) })),
+    ultimo,
+  };
 }

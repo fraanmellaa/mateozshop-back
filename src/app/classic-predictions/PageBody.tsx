@@ -24,6 +24,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import OptionsEditor, { optionsAreValid } from "../components/predictions/OptionsEditor";
+import SlotPicker, { NO_SLOT, type SlotChoice, slotPayload } from "../components/predictions/SlotPicker";
 import type { AdminClassicPrediction, ClassicTemplate } from "../utils/classicPredictions";
 import {
   CLASSIC_DEFAULT_MAX_BET,
@@ -31,7 +33,7 @@ import {
   CLASSIC_TIMER_MAX_SECONDS,
   CLASSIC_TIMER_MIN_SECONDS,
   type ClassicLockMode,
-  type ClassicSide,
+  classicLetter,
 } from "../utils/classicPredictions/schema";
 
 type ListData = {
@@ -93,7 +95,10 @@ const peopleText = (count: number) => `${fmtNumber(count)} ${count === 1 ? "pers
 
 const isActive = (p: AdminClassicPrediction) => p.status === "open" || p.status === "locked";
 
-const sideText = (p: AdminClassicPrediction, side: ClassicSide) => (side === "a" ? p.optionA : p.optionB);
+const totalOf = (p: AdminClassicPrediction) => p.options.reduce((sum, option) => sum + option.pool, 0);
+const everyoneOf = (p: AdminClassicPrediction) => p.options.reduce((sum, option) => sum + option.bettors, 0);
+/** «A: Sí · B: No · C: Empate». */
+const optionsLine = (options: string[]) => options.map((text, index) => `${classicLetter(index)}: ${text}`).join(" · ");
 
 const CANCEL_REASONS: Record<string, string> = {
   admin: "Anulada a mano · puntos devueltos",
@@ -136,8 +141,8 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
   // Formulario de «Abrir una predicción ahora»
   const [title, setTitle] = useState("");
-  const [optionA, setOptionA] = useState("");
-  const [optionB, setOptionB] = useState("");
+  const [options, setOptions] = useState<string[]>(["", ""]);
+  const [slot, setSlot] = useState<SlotChoice>(NO_SLOT);
   const [lockMode, setLockMode] = useState<ClassicLockMode>("manual");
   const [seconds, setSeconds] = useState("60");
   const [minBet, setMinBet] = useState(String(CLASSIC_DEFAULT_MIN_BET));
@@ -208,7 +213,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
   const saveTemplate = async (
     template: ClassicTemplate | null,
-    values: Omit<ClassicTemplate, "id" | "sortOrder">
+    values: TemplateValues
   ): Promise<boolean> =>
     run(async () => {
       if (template) {
@@ -231,8 +236,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
     run(async () => {
       await call(`/api/admin/classic-predictions/templates/${t.id}`, "PUT", {
         title: t.title,
-        optionA: t.optionA,
-        optionB: t.optionB,
+        options: t.options,
         minBet: t.minBet,
         maxBet: t.maxBet,
         isActive: !t.isActive,
@@ -272,19 +276,19 @@ export default function PageBody({ initial }: { initial: ListData }) {
     const ok = await run(async () => {
       await call("/api/admin/classic-predictions", "POST", {
         title: title.trim(),
-        optionA: optionA.trim(),
-        optionB: optionB.trim(),
+        options: options.map((option) => option.trim()),
         lockMode,
         ...(secs !== undefined ? { seconds: secs } : {}),
         minBet: min,
         maxBet: max,
+        ...slotPayload(slot),
       });
       toast.success("Predicción abierta");
     }, "No se ha abierto la predicción");
     if (ok) {
       setTitle("");
-      setOptionA("");
-      setOptionB("");
+      setOptions(["", ""]);
+      setSlot(NO_SLOT);
     }
   };
 
@@ -296,12 +300,12 @@ export default function PageBody({ initial }: { initial: ListData }) {
       toast.success("Votación cerrada");
     }, "No se ha cerrado la votación");
 
-  const askResolve = (p: AdminClassicPrediction, side: ClassicSide) => {
-    const total = p.poolA + p.poolB;
-    const winnerPool = side === "a" ? p.poolA : p.poolB;
-    const winnerPeople = side === "a" ? p.bettorsA : p.bettorsB;
-    const everyone = p.bettorsA + p.bettorsB;
-    const name = sideText(p, side);
+  const askResolve = (p: AdminClassicPrediction, index: number) => {
+    const total = totalOf(p);
+    const winnerPool = p.options[index].pool;
+    const winnerPeople = p.options[index].bettors;
+    const everyone = everyoneOf(p);
+    const name = p.options[index].text;
     let description: string;
     if (winnerPool <= 0) {
       description =
@@ -314,14 +318,14 @@ export default function PageBody({ initial }: { initial: ListData }) {
     if (p.status === "open" && p.votable) description += " La votación se cierra con esto.";
     description += " No se puede cambiar después.";
     setConfirm({
-      title: `Gana ${side.toUpperCase()}: ${name}`,
+      title: `Gana ${classicLetter(index)}: ${name}`,
       description,
       confirmLabel: "Dar el resultado",
       onConfirm: async () => {
         const result = await call<{ paid: number; winners: number; refunded: boolean; cancelled: boolean }>(
           `/api/admin/classic-predictions/${p.id}`,
           "POST",
-          { action: "resolve", winner: side }
+          { action: "resolve", option: index }
         );
         if (result.cancelled) {
           toast.warning("La predicción cruzó el cambio de mes: se ha anulado y se han devuelto los puntos.");
@@ -335,8 +339,8 @@ export default function PageBody({ initial }: { initial: ListData }) {
   };
 
   const askCancel = (p: AdminClassicPrediction) => {
-    const total = p.poolA + p.poolB;
-    const people = p.bettorsA + p.bettorsB;
+    const total = totalOf(p);
+    const people = everyoneOf(p);
     setConfirm({
       title: "Anular y devolver puntos",
       description:
@@ -404,8 +408,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
   const formInvalid =
     title.trim().length < 3 ||
-    !optionA.trim() ||
-    !optionB.trim() ||
+    !optionsAreValid(options) ||
     (lockMode === "stream" && !data.live);
 
   return (
@@ -455,7 +458,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
                   <TableRow key={t.id}>
                     <TableCell className="max-w-[300px] whitespace-normal font-medium">{t.title}</TableCell>
                     <TableCell className="whitespace-normal">
-                      A: {t.optionA} · B: {t.optionB}
+                      {optionsLine(t.options)}
                     </TableCell>
                     <TableCell>
                       {fmtNumber(t.minBet)} – {fmtNumber(t.maxBet)}
@@ -522,30 +525,8 @@ export default function PageBody({ initial }: { initial: ListData }) {
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div className="flex flex-wrap gap-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="cp-a">Opción A</Label>
-              <Input
-                id="cp-a"
-                maxLength={40}
-                className="w-56"
-                placeholder="Sí"
-                value={optionA}
-                onChange={(e) => setOptionA(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="cp-b">Opción B</Label>
-              <Input
-                id="cp-b"
-                maxLength={40}
-                className="w-56"
-                placeholder="No"
-                value={optionB}
-                onChange={(e) => setOptionB(e.target.value)}
-              />
-            </div>
-          </div>
+          <OptionsEditor options={options} onChange={setOptions} idPrefix="cp-option" />
+          <SlotPicker value={slot} onChange={setSlot} onUseAsTitle={setTitle} />
 
           <div className="grid gap-1.5">
             <Label>Cómo se cierra la votación</Label>
@@ -658,7 +639,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
         {active.length ? (
           <div className="grid gap-4 lg:grid-cols-2">
             {active.map((p) => {
-              const total = p.poolA + p.poolB;
+              const total = totalOf(p);
               const status = statusText(p);
               return (
                 <div key={p.id} className="rounded-md border p-4">
@@ -669,17 +650,18 @@ export default function PageBody({ initial }: { initial: ListData }) {
                   <p className="mt-1 text-xs text-muted-foreground">
                     {p.fromTemplate ? "De serie" : `Abierta por ${p.createdBy ?? "el panel"}`} · {lockModeText(p)} ·{" "}
                     {fmtNumber(p.minBet)} – {fmtNumber(p.maxBet)} puntos por persona · {fmtDate(p.createdAt)}
+                    {p.slot ? ` · Bono: ${p.slot.name}${p.slot.bet ? ` (${fmtNumber(p.slot.bet)} €)` : ""}` : ""}
                   </p>
 
                   <div className="mt-3 grid grid-cols-2 gap-3">
-                    {(["a", "b"] as const).map((side) => {
-                      const pool = side === "a" ? p.poolA : p.poolB;
-                      const people = side === "a" ? p.bettorsA : p.bettorsB;
+                    {p.options.map((option, index) => {
+                      const pool = option.pool;
+                      const people = option.bettors;
                       const pct = percent(pool, total);
                       return (
-                        <div key={side} className="rounded-md border p-3">
-                          <p className="text-xs text-muted-foreground">Opción {side.toUpperCase()}</p>
-                          <p className="font-medium">{sideText(p, side)}</p>
+                        <div key={index} className="rounded-md border p-3">
+                          <p className="text-xs text-muted-foreground">Opción {classicLetter(index)}</p>
+                          <p className="font-medium">{option.text}</p>
                           <p className="mt-2 text-lg font-semibold">{fmtNumber(pool)} puntos</p>
                           <p className="text-xs text-muted-foreground">
                             {peopleText(people)} · {pct} % del bote
@@ -695,7 +677,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
                     })}
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Bote total: {fmtNumber(total)} puntos · {peopleText(p.bettorsA + p.bettorsB)}
+                    Bote total: {fmtNumber(total)} puntos · {peopleText(everyoneOf(p))}
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -704,12 +686,11 @@ export default function PageBody({ initial }: { initial: ListData }) {
                         Cerrar votación
                       </Button>
                     )}
-                    <Button size="sm" disabled={busy} onClick={() => askResolve(p, "a")}>
-                      Gana A: {p.optionA}
-                    </Button>
-                    <Button size="sm" disabled={busy} onClick={() => askResolve(p, "b")}>
-                      Gana B: {p.optionB}
-                    </Button>
+                    {p.options.map((option, index) => (
+                      <Button key={index} size="sm" disabled={busy} onClick={() => askResolve(p, index)}>
+                        Gana {classicLetter(index)}: {option.text}
+                      </Button>
+                    ))}
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => askCancel(p)}>
                       Anular y devolver puntos
                     </Button>
@@ -745,10 +726,11 @@ export default function PageBody({ initial }: { initial: ListData }) {
             <TableBody>
               {history.length ? (
                 history.map((p) => {
-                  const total = p.poolA + p.poolB;
+                  const total = totalOf(p);
                   let result: string;
                   if (p.status === "resolved") {
-                    const name = p.winner ? `${p.winner.toUpperCase()}: ${sideText(p, p.winner)}` : "-";
+                    const won = p.winnerIndex === null ? null : p.options[p.winnerIndex];
+                    const name = won && p.winnerIndex !== null ? `${classicLetter(p.winnerIndex)}: ${won.text}` : "-";
                     result = p.refunded
                       ? `Ganaba ${name}, pero nadie la eligió · se devolvió todo`
                       : `Ganó ${name}`;
@@ -760,7 +742,8 @@ export default function PageBody({ initial }: { initial: ListData }) {
                       <TableCell className="max-w-[280px] whitespace-normal font-medium">
                         {p.title}
                         <span className="block text-xs font-normal text-muted-foreground">
-                          A: {p.optionA} · B: {p.optionB} · {p.fromTemplate ? "De serie" : (p.createdBy ?? "Panel")}
+                          {optionsLine(p.options.map((option) => option.text))} ·{" "}
+                          {p.fromTemplate ? "De serie" : (p.createdBy ?? "Panel")}
                         </span>
                       </TableCell>
                       <TableCell className="max-w-[260px] whitespace-normal">
@@ -777,7 +760,9 @@ export default function PageBody({ initial }: { initial: ListData }) {
                       <TableCell>
                         {fmtNumber(total)} puntos
                         <span className="block text-xs text-muted-foreground">
-                          A: {fmtNumber(p.poolA)} ({p.bettorsA}) · B: {fmtNumber(p.poolB)} ({p.bettorsB})
+                          {p.options
+                            .map((option, index) => `${classicLetter(index)}: ${fmtNumber(option.pool)} (${option.bettors})`)
+                            .join(" · ")}
                         </span>
                       </TableCell>
                       <TableCell>
@@ -846,6 +831,8 @@ export default function PageBody({ initial }: { initial: ListData }) {
   );
 }
 
+type TemplateValues = { title: string; options: string[]; minBet: number; maxBet: number; isActive: boolean };
+
 function TemplateDialog({
   template,
   busy,
@@ -857,11 +844,10 @@ function TemplateDialog({
   busy: boolean;
   live: boolean;
   onClose: () => void;
-  onSave: (values: Omit<ClassicTemplate, "id" | "sortOrder">) => Promise<void>;
+  onSave: (values: TemplateValues) => Promise<void>;
 }) {
   const [title, setTitle] = useState(template?.title ?? "");
-  const [optionA, setOptionA] = useState(template?.optionA ?? "");
-  const [optionB, setOptionB] = useState(template?.optionB ?? "");
+  const [options, setOptions] = useState<string[]>(template?.options ?? ["", ""]);
   const [minBet, setMinBet] = useState(String(template?.minBet ?? CLASSIC_DEFAULT_MIN_BET));
   const [maxBet, setMaxBet] = useState(String(template?.maxBet ?? CLASSIC_DEFAULT_MAX_BET));
   const [isActive, setIsActive] = useState(template?.isActive ?? true);
@@ -872,7 +858,7 @@ function TemplateDialog({
     if (min === null || max === null || min < 1) {
       return toast.error("Mínimo y máximo deben ser números enteros de puntos.");
     }
-    return onSave({ title: title.trim(), optionA: optionA.trim(), optionB: optionB.trim(), minBet: min, maxBet: max, isActive });
+    return onSave({ title: title.trim(), options: options.map((option) => option.trim()), minBet: min, maxBet: max, isActive });
   };
 
   return (
@@ -890,16 +876,7 @@ function TemplateDialog({
             <Label htmlFor="ct-title">Pregunta</Label>
             <Input id="ct-title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          <div className="flex flex-wrap gap-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="ct-a">Opción A</Label>
-              <Input id="ct-a" maxLength={40} className="w-48" value={optionA} onChange={(e) => setOptionA(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="ct-b">Opción B</Label>
-              <Input id="ct-b" maxLength={40} className="w-48" value={optionB} onChange={(e) => setOptionB(e.target.value)} />
-            </div>
-          </div>
+          <OptionsEditor options={options} onChange={setOptions} idPrefix="ct-option" />
           <div className="flex flex-wrap gap-4">
             <div className="grid gap-1.5">
               <Label htmlFor="ct-min">Mínimo de puntos</Label>
@@ -924,7 +901,7 @@ function TemplateDialog({
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button disabled={busy || title.trim().length < 3 || !optionA.trim() || !optionB.trim()} onClick={submit}>
+          <Button disabled={busy || title.trim().length < 3 || !optionsAreValid(options)} onClick={submit}>
             Guardar
           </Button>
         </DialogFooter>

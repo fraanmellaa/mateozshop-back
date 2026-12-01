@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 
 import { processChatMessage, type ChatMessage } from "@/app/utils/chat/process";
-import { grantRain } from "@/app/utils/economy/rain";
+import { runChatCommand } from "@/app/utils/chat/run";
 import { verifyKickSignature } from "@/app/utils/kick/webhook";
 import { syncLiveState } from "@/app/utils/live";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -90,18 +90,9 @@ export async function POST(request: NextRequest) {
 
     const outcome = await processChatMessage(message);
     if (outcome.command) {
-      const command = outcome.command;
-      after(async () => {
-        try {
-          const result = await grantRain({
-            kind: command,
-            issuer: { platform: "kick", platformUserId: message.chatterId },
-          });
-          if (!result.ok) console.warn(`Kick !${command} not granted:`, result.reason);
-        } catch (e) {
-          console.error(`Kick !${command} failed:`, e);
-        }
-      });
+      const { command, context } = outcome;
+      // En segundo plano: la plataforma ya tiene su respuesta y el bot contesta después.
+      after(() => runChatCommand(command, context));
     }
   } catch (error) {
     // La firma era válida: se responde 200 igualmente para que Kick no reintente en bucle.

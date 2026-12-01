@@ -34,12 +34,15 @@ const dailyTier = z
     path: ["pointsMin"],
   });
 
-const rainKind = z.object({
-  points: int(0, 100_000),
-  windowMinutes: int(1, 120),
-  /** Máximo por directo. 0 = desactivada. */
-  maxPerStream: int(0, 20),
-});
+/** Cantidad máxima que se puede pedir en un reparto del directo. */
+export const STREAM_POINTS_MAX = 100_000;
+/**
+ * De qué cantidad en adelante un reparto es big win o max win (por debajo es
+ * una lluvia). Solo decide la animación del overlay y el motivo con el que se
+ * apuntan los puntos; el tope diario es el mismo para todos.
+ */
+export const STREAM_BIGWIN_FROM = 200;
+export const STREAM_MAXWIN_FROM = 1000;
 
 const scaleStep = z
   .object({
@@ -87,11 +90,13 @@ export const economySettingsSchema = z
     dailyBox: z.object({
       tiers: z.array(dailyTier).min(1).max(8),
     }),
-    // Eventos del directo: !lluvia, !bigwin y !maxwin.
-    rain: z.object({
-      lluvia: rainKind,
-      bigwin: rainKind,
-      maxwin: rainKind,
+    // Puntos que MateoZ reparte en directo (`!lluvia 50` o el Stream Deck):
+    // cantidad libre, con un tope diario por persona.
+    streamPoints: z.object({
+      /** Tope diario: suma de lo repartido en el día (hora de Andorra). 0 = desactivado. */
+      dailyCap: int(0, STREAM_POINTS_MAX),
+      /** Cobra quien escribió en el chat en estos minutos anteriores al reparto. */
+      windowMinutes: int(1, 120),
     }),
     tiktok: z.object({
       /** Premio mensual del ranking de TikTok: puntos del 1.º, 2.º y 3.º. */
@@ -163,11 +168,7 @@ export const DEFAULT_ECONOMY_SETTINGS: EconomySettings = {
       { id: "p2500", label: "2.500 puntos", weight: 100, kind: "points", pointsMin: 2500, pointsMax: 2500 },
     ],
   },
-  rain: {
-    lluvia: { points: 150, windowMinutes: 10, maxPerStream: 3 },
-    bigwin: { points: 300, windowMinutes: 10, maxPerStream: 2 },
-    maxwin: { points: 1000, windowMinutes: 10, maxPerStream: 1 },
-  },
+  streamPoints: { dailyCap: 2000, windowMinutes: 10 },
   tiktok: { monthlyPrizes: [5000, 3000, 2000] },
   leaderboard: {
     // Bonus de puntos al empezar el mes siguiente. Sin multiplicador «% por

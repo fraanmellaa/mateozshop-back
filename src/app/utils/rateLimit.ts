@@ -35,6 +35,10 @@ export const RATE_RULES = {
   tickets: { max: 30, windowSeconds: 60 },
   /** Votos y apuestas de predicciones, por usuario. */
   prediction: { max: 30, windowSeconds: 60 },
+  /** Botones del Stream Deck, por IP (solo en memoria): unos pocos por minuto. */
+  streamDeck: { max: 30, windowSeconds: 60 },
+  /** Overlays de OBS, por IP (solo en memoria): tres overlays preguntando cada 2 s, con margen. */
+  overlay: { max: 300, windowSeconds: 60 },
   /** Jugadas de los minijuegos, por usuario (solo en memoria: van muy seguidas). */
   game: { max: 300, windowSeconds: 60 },
 } as const satisfies Record<string, RateRule>;
