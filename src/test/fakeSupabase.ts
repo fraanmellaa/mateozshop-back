@@ -19,6 +19,7 @@ export function createFakeSupabase() {
     let inserted: Row | null = null;
     let single = false;
     let max = Infinity;
+    const sorts: Array<[string, boolean]> = [];
 
     const run = (): Result => {
       const rows = tables[table];
@@ -30,13 +31,24 @@ export function createFakeSupabase() {
       }
       const matched = rows.filter((row) => filters.every(([column, value]) => row[column] === value));
       if (patch) matched.forEach((row) => Object.assign(row, patch));
-      const out = matched.slice(0, max);
+      const sorted = sorts.length
+        ? [...matched].sort((a, b) => {
+            for (const [column, ascending] of sorts) {
+              const x = a[column] as number | string, y = b[column] as number | string;
+              if (x !== y) return (x < y ? -1 : 1) * (ascending ? 1 : -1);
+            }
+            return 0;
+          })
+        : matched;
+      const out = sorted.slice(0, max);
       return { data: single ? (out[0] ?? null) : out, error: null };
     };
 
     const builder = {
       select: () => builder,
-      order: () => builder,
+      order: (column: string, options: { ascending?: boolean } = {}) => (
+        sorts.push([column, options.ascending !== false]), builder
+      ),
       eq: (column: string, value: unknown) => (filters.push([column, value]), builder),
       limit: (count: number) => ((max = count), builder),
       update: (values: Row) => ((patch = values), builder),

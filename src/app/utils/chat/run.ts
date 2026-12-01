@@ -261,23 +261,25 @@ async function voteReply(context: ChatCommandContext, userId: number, number: nu
 }
 
 /**
- * ¿Hay abierta una predicción que abrió el streamer (el admin del panel)? Sin
- * directo solo el admin puede abrirlas, para hacer pruebas. Ante la duda, no.
+ * Sin directo: ¿la predicción abierta a la que iría la jugada la abrió el
+ * streamer (el admin del panel), para probar? Es la abierta más nueva, la
+ * misma que elige la jugada del chat (classic_prediction_chat_bet ordena por
+ * id descendente; del «¿cuánto paga?» solo hay una). Ante la duda, no.
  */
 async function streamerTestOpen(table: "classic_predictions" | "stream_predictions"): Promise<boolean> {
   const admin = process.env.USER_NAME_ADMIN;
   if (!admin) return false;
   const { data, error } = await getSupabaseAdmin()
     .from(table)
-    .select("id")
+    .select("id, created_by")
     .eq("status", "open")
-    .eq("created_by", admin)
+    .order("id", { ascending: false })
     .limit(1);
   if (error) {
     console.error(`[CHAT] no se pudo mirar si hay una predicción de prueba abierta (${table}):`, error.message);
     return false;
   }
-  return (data?.length ?? 0) > 0;
+  return (data?.[0] as { created_by?: string } | undefined)?.created_by === admin;
 }
 
 export async function runChatCommand(command: ChatCommand, context: ChatCommandContext): Promise<void> {

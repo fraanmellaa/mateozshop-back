@@ -197,6 +197,11 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: true });
     expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
     expect([state.bets, state.votes]).toEqual([1, 1]);
+
+    // Si la abierta más nueva (a la que iría la jugada) es de un mod, no se juega.
+    fake.tables.classic_predictions.push({ id: 4, status: "open", created_by: "un_mod" });
+    await say("!bet A 500");
+    expect(state.bets).toBe(1);
   });
 
   it("una respuesta por persona cada 30 segundos", async () => {
