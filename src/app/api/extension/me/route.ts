@@ -13,24 +13,23 @@ export async function GET(request: NextRequest) {
   const { user } = auth;
 
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from("users")
-      .select("adult_confirmed_at, twitch_id, twitch_username")
-      .eq("id", user.id)
-      .limit(1);
-    if (error) throw error;
-    const extra = data?.[0];
-
-    // La economía es información de ayuda: si falla, la extensión sigue funcionando.
-    let economy: Partial<UserEconomy> = {};
-    try {
-      economy = await getUserEconomy(user.id);
-    } catch (economyError) {
-      console.error("Extension me: economy unavailable:", economyError);
-    }
-
-    // Directo real en cada plataforma (con caché); nunca lanza.
-    const platforms = await getLivePlatforms().catch(() => null);
+    // Las tres lecturas son independientes: a la vez, no una detrás de otra.
+    const [extraResult, economy, platforms] = await Promise.all([
+      getSupabaseAdmin()
+        .from("users")
+        .select("adult_confirmed_at, twitch_id, twitch_username")
+        .eq("id", user.id)
+        .limit(1),
+      // La economía es información de ayuda: si falla, la extensión sigue funcionando.
+      getUserEconomy(user.id).catch((economyError): Partial<UserEconomy> => {
+        console.error("Extension me: economy unavailable:", economyError);
+        return {};
+      }),
+      // Directo real en cada plataforma (con caché); nunca lanza.
+      getLivePlatforms().catch(() => null),
+    ]);
+    if (extraResult.error) throw extraResult.error;
+    const extra = extraResult.data?.[0];
 
     return extensionOk({
       web: {
