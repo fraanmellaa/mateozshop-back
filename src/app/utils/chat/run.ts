@@ -143,7 +143,7 @@ export function predictionInfoText(
       const options = classic.options.map((option, index) => `${classicLetter(index)}) ${option.text}`).join(" · ");
       parts.push(`Apuestas abiertas: ${classic.title} · ${options} · Apuesta con !bet A 500`);
     } else {
-      parts.push(`Apuestas cerradas: ${classic.title} Falta el resultado.`);
+      parts.push(`Apuestas cerradas: ${classic.title} · Falta el resultado.`);
     }
   }
   return parts.length ? parts.join(" · ") : "Ahora no hay ninguna predicción abierta";

@@ -201,7 +201,7 @@ describe("!prediccion: qué hay abierto ahora", () => {
       "Apuestas abiertas: ¿Cuánto sacamos en el bonus hunt? · A) 0 - 11.000 · B) 11.001 - 23.000 · C) Más de 23.000 · Apuesta con !bet A 500"
     );
     expect(predictionInfoText(null, classic({ status: "locked", votable: false }), NOW)).toBe(
-      "Apuestas cerradas: ¿Cuánto sacamos en el bonus hunt? Falta el resultado."
+      "Apuestas cerradas: ¿Cuánto sacamos en el bonus hunt? · Falta el resultado."
     );
     const both = predictionInfoText(bonus({ slot: null, closesAt: null }), classic({}), NOW);
     expect(both).toMatch(/^Predicción abierta: ¿Cuánto paga el bono\? Vota con !paga .* · Apuestas abiertas: /);
