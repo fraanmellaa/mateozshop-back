@@ -153,6 +153,15 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(await say("!lluvia 20", someone({ authorized: true }))).toMatchObject({ text: "@ana tope diario de puntos alcanzado", sinDirecto: false });
   });
 
+  it("!bet y !paga piden haber confirmado en la web que es mayor de edad (como la extensión)", async () => {
+    const minor = () => someone({ user: { id: 7, is_banned: false, adult: false } });
+    expect(await say("!bet A 500", minor())).toEqual({ platform: "kick", text: "@ana confirma en mateoz.com que eres mayor de edad", sinDirecto: false });
+    expect((await say("!paga 350", someone({ platform: "twitch", user: { id: 7, is_banned: false, adult: false } })))?.text).toBe(
+      "@ana confirma en la web que eres mayor de edad"
+    );
+    expect(state.bets + state.votes).toBe(0);
+  });
+
   it("lo que mueve puntos (!bet, !paga) solo se contesta en directo", async () => {
     expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: false });
     expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: false });

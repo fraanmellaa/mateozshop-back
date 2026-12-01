@@ -11,6 +11,7 @@ import { StreamPredictionError } from "@/app/utils/streamPredictions";
 export type Motivo =
   | "NO_VINCULADO"
   | "BANEADO"
+  | "MAYOR_EDAD"
   | "SIN_PREDICCION"
   | "CERRADA"
   | "OPCION"
@@ -27,6 +28,8 @@ const fmt = (value: number) => Math.round(value).toLocaleString("es-ES", { useGr
 
 export const NOT_LINKED: Refusal = { motivo: "NO_VINCULADO", mensaje: "vincula tu cuenta en la web", status: 404 };
 export const BANNED: Refusal = { motivo: "BANEADO", mensaje: "tu cuenta no puede participar", status: 403 };
+/** Igual que en la extensión: para apostar o votar hay que haber confirmado en la web que es mayor de 18. */
+export const ADULT_REQUIRED: Refusal = { motivo: "MAYOR_EDAD", mensaje: "confirma en la web que eres mayor de edad", status: 403 };
 export const TOO_FAST: Refusal = { motivo: "PAUSA", mensaje: "vas muy rápido, espera unos segundos", status: 429 };
 
 /**

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
-import { type Refusal, NOT_LINKED } from "@/app/utils/predictionRefusals";
+import { type Refusal, ADULT_REQUIRED, NOT_LINKED } from "@/app/utils/predictionRefusals";
 import { safeEqual } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -50,6 +50,8 @@ export type DiscordUser = {
   points: number;
   verified: boolean;
   vipPoints: number;
+  /** Ha confirmado en la web que es mayor de 18 (como pide la extensión para jugar). */
+  adult: boolean;
 };
 
 /** Usuario de la tienda por su id de Discord. null si no existe o borró la cuenta. */
@@ -57,7 +59,7 @@ export async function findDiscordUser(discordId: string): Promise<DiscordUser | 
   const supabase = getSupabaseAdmin();
   const full = await supabase
     .from("users")
-    .select("id, username, is_banned, total_points, used_points, is_verified, vip_points, deleted_at")
+    .select("id, username, is_banned, total_points, used_points, is_verified, vip_points, deleted_at, adult_confirmed_at")
     .eq("discord_id", discordId)
     .limit(1);
   let row = full.data?.[0] as Record<string, unknown> | undefined;
@@ -79,6 +81,7 @@ export async function findDiscordUser(discordId: string): Promise<DiscordUser | 
     points: Math.max((Number(row.total_points) || 0) - (Number(row.used_points) || 0), 0),
     verified: Boolean(row.is_verified),
     vipPoints: Number(row.vip_points) || 0,
+    adult: Boolean(row.adult_confirmed_at),
   };
 }
 
@@ -87,5 +90,6 @@ export async function requireDiscordPlayer(discordId: string): Promise<DiscordUs
   const user = await findDiscordUser(discordId);
   if (!user) return botRefusal(NOT_LINKED);
   if (user.banned) return botError("BANEADO", "tu cuenta no puede participar", 403);
+  if (!user.adult) return botRefusal(ADULT_REQUIRED);
   return user;
 }

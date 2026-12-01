@@ -58,7 +58,7 @@ export type ChatCommandContext = {
   /** El dueño del canal: sus `!lluvia` valen también sin directo. */
   streamer?: boolean;
   /** Usuario de la tienda vinculado a ese chatter, si lo hay. */
-  user: { id: number; is_banned: boolean } | null;
+  user: { id: number; is_banned: boolean; adult?: boolean } | null;
 };
 
 const RAIN_REFUSALS: Record<StreamPointsRefusal, string> = {
@@ -316,6 +316,12 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     }
 
     if (!memoryRateLimit(`prediction:${userId}`, RATE_RULES.prediction)) return;
+    // Como en la extensión: para apostar o votar hay que haber confirmado que es mayor de 18.
+    if (context.user.adult === false) {
+      const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
+      await reply(context, `${who} confirma ${where} que eres mayor de edad`);
+      return;
+    }
     const text =
       command.type === "bet" ? await betReply(context, userId, command) : await voteReply(context, userId, command.number);
     if (text) await reply(context, text);

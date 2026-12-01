@@ -24,6 +24,8 @@ type LinkedUser = {
   id: number;
   is_banned: boolean;
   username: string | null;
+  /** Ha confirmado en la web que es mayor de 18. */
+  adult: boolean;
 };
 
 const USER_CACHE_TTL_MS = 30_000;
@@ -40,7 +42,7 @@ async function findLinkedUser(platform: Platform, chatterId: string): Promise<Li
   const nameColumn = platform === "kick" ? "kick_username" : "twitch_username";
   const { data, error } = await getSupabaseAdmin()
     .from("users")
-    .select(`id, is_banned, ${nameColumn}`)
+    .select(`id, is_banned, adult_confirmed_at, ${nameColumn}`)
     .eq(idColumn, chatterId)
     .limit(1);
   if (error) throw error;
@@ -50,6 +52,7 @@ async function findLinkedUser(platform: Platform, chatterId: string): Promise<Li
     ? {
         id: Number(row.id),
         is_banned: Boolean(row.is_banned),
+        adult: Boolean(row.adult_confirmed_at),
         username: typeof row[nameColumn] === "string" ? (row[nameColumn] as string) : null,
       }
     : null;
@@ -105,7 +108,7 @@ export async function processChatMessage(message: ChatMessage): Promise<ChatOutc
     chatterName: message.chatterName,
     authorized: message.isStreamer || message.isModerator,
     streamer: message.isStreamer,
-    user: user ? { id: user.id, is_banned: user.is_banned } : null,
+    user: user ? { id: user.id, is_banned: user.is_banned, adult: user.adult } : null,
   };
   if (!user || user.is_banned) return { linked: Boolean(user), counted: false, command, context };
 
