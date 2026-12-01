@@ -447,6 +447,23 @@ export async function voteStreamPrediction(
   return { predictionId: Number(data.predictionId), unit: toUnit(data.unit), number: Number(data.number) };
 }
 
+// ───────────── vista previa del resultado (panel del directo) ─────────────
+
+/**
+ * Quién ganaría la predicción de número con ese resultado, sin tocar nada
+ * (mismo criterio que al pagar; migración 0052). null si no ganaría nadie.
+ */
+export async function previewStreamPrediction(
+  id: number,
+  number: number
+): Promise<{ name: string; origin: BetOrigin; number: number } | null> {
+  const row = await rpc<{ name?: unknown; origin?: unknown; number?: unknown } | null>("stream_prediction_preview", {
+    p_prediction_id: id,
+    p_number: number,
+  });
+  return row ? { name: String(row.name ?? ""), origin: toBetOrigin(row.origin), number: Number(row.number) || 0 } : null;
+}
+
 // ───────────── overlay de OBS ─────────────
 
 type OverlayVote = { name: string; number: number; origin: BetOrigin };

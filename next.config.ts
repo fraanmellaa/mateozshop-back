@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Nada del panel ni de su API sale en buscadores.
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
     ];

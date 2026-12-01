@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse, after } from "next/server";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
-import { streamClosedText, streamResolvedText } from "@/app/utils/chat/announce";
-import { announceInChat } from "@/app/utils/chat/bot";
+import { noticeBonusChange } from "@/app/utils/predictionNotices";
 import {
   cancelStreamPrediction,
   closeStreamPrediction,
-  emitBonusEvent,
-  getStreamOverlayPrediction,
   resolveStreamPrediction,
   STREAM_PREDICTION_MESSAGES,
   StreamPredictionError,
@@ -19,13 +16,7 @@ type Params = { params: Promise<{ id: string }> };
 // Acciones sobre una predicción del directo: cerrar la votación, poner el
 // resultado (elige al ganador y le paga) o anularla. El cierre y el resultado
 // de las de número («¿cuánto paga?») se avisan en el chat, en segundo plano, y
-// cada cambio se apunta para el bot de Discord.
-
-/** La predicción tal como la enseña el overlay, solo si es esta (las de opciones no van por el chat). */
-async function overlayOf(id: number) {
-  return getStreamOverlayPrediction(60, id).catch(() => null);
-}
-
+// cada cambio se apunta para el bot de Discord (utils/predictionNotices).
 export async function POST(request: NextRequest, { params }: Params) {
   if (!(await requireAdmin())) return adminUnauthorized();
 
@@ -47,28 +38,16 @@ export async function POST(request: NextRequest, { params }: Params) {
     const action = parsed.data;
     if (action.action === "close") {
       await closeStreamPrediction(id);
-      after(async () => {
-        await emitBonusEvent(id);
-        const prediction = await overlayOf(id);
-        if (prediction?.status === "closed") await announceInChat(streamClosedText(prediction.votes));
-      });
+      after(() => noticeBonusChange(id, "close"));
       return NextResponse.json({ success: true });
     }
     if (action.action === "cancel") {
       await cancelStreamPrediction(id);
-      after(() => emitBonusEvent(id));
+      after(() => noticeBonusChange(id, "cancel"));
       return NextResponse.json({ success: true });
     }
     const result = await resolveStreamPrediction(id, { option: action.option, number: action.number });
-    after(async () => {
-      await emitBonusEvent(id);
-      const prediction = await overlayOf(id);
-      if (prediction?.status === "resolved" && prediction.result !== null) {
-        await announceInChat(
-          streamResolvedText({ unit: prediction.unit, result: prediction.result, winner: prediction.winner })
-        );
-      }
-    });
+    after(() => noticeBonusChange(id, "resolve"));
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof StreamPredictionError) {

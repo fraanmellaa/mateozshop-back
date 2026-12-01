@@ -22,6 +22,7 @@ import {
   ChartColumn,
   Clapperboard,
   Dices,
+  MonitorPlay,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -100,6 +101,11 @@ const items = [
     title: "Torneos",
     url: "/tournaments",
     icon: Swords,
+  },
+  {
+    title: "Directo",
+    url: "/directo",
+    icon: MonitorPlay,
   },
   {
     title: "Predicciones",

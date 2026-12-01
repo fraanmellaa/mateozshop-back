@@ -32,7 +32,8 @@ export default function LoginPage() {
 
       if (response.ok) {
         toast.success("Inicio de sesión exitoso");
-        router.push("/");
+        // Un mod va directo al panel del directo; el admin, al inicio.
+        router.push(data.redirect === "/directo" ? "/directo" : "/");
         router.refresh();
       } else {
         toast.error(data.error || "Error en el inicio de sesión");

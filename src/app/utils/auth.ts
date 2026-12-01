@@ -33,6 +33,38 @@ export async function verifyAdminToken(token: string | undefined): Promise<Admin
   }
 }
 
+/** Quien puede usar el panel del directo: el admin o un mod (`modId` = su fila en `panel_mods`). */
+export type PanelUser = { username: string; role: "admin" } | { username: string; role: "mod"; modId: number };
+
+/** Duración de la sesión de cada rol, en segundos. */
+export const ADMIN_SESSION_SECONDS = 2 * 60 * 60;
+export const MOD_SESSION_SECONDS = 12 * 60 * 60;
+
+/**
+ * Verifica un token de sesión del panel del directo: vale el de admin y el de
+ * un mod (`role: "mod"`, con el id del mod). Solo mira la firma y la caducidad:
+ * que el mod siga activo se comprueba aparte, en cada petición
+ * (`utils/panel/session`). Para todo lo demás del panel se sigue exigiendo
+ * `verifyAdminToken`.
+ */
+export async function verifyPanelToken(token: string | undefined): Promise<PanelUser | null> {
+  if (!token) return null;
+
+  try {
+    const secret = new TextEncoder().encode(requireEnv("JWT_SECRET"));
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    if (typeof payload.username !== "string" || !payload.username) return null;
+
+    if (payload.role === "admin") return { username: payload.username, role: "admin" };
+    if (payload.role === "mod" && typeof payload.mid === "number" && Number.isInteger(payload.mid) && payload.mid > 0) {
+      return { username: payload.username, role: "mod", modId: payload.mid };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Admin de la petición actual (cookie), o null. */
 export async function getAdminUser(): Promise<AdminUser | null> {
   const cookieStore = await cookies();

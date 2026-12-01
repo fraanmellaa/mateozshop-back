@@ -85,6 +85,24 @@ export async function listSlots(): Promise<{ available: boolean; items: Slot[] }
   return { available: true, items: ((data ?? []) as Row[]).map(toSlot) };
 }
 
+/**
+ * Buscador de slots por nombre (solo los activos), para elegir el bono al abrir
+ * una predicción. Sin texto, los primeros por orden alfabético. Sin la
+ * migración 0049, ninguno.
+ */
+export async function searchSlots(query: string, limit = 20): Promise<Slot[]> {
+  // Fuera lo que tiene significado en el filtro (comodines y separadores).
+  const text = query.replace(/[%_,()\\*]/g, " ").trim().slice(0, 60);
+  let request = getSupabaseAdmin().from("slots").select(COLUMNS).eq("is_active", true);
+  if (text) request = request.ilike("name", `%${text}%`);
+  const { data, error } = await request.order("name").limit(limit);
+  if (error) {
+    if (isMissingTable(error, "slots")) return [];
+    throw error;
+  }
+  return ((data ?? []) as Row[]).map(toSlot);
+}
+
 export async function createSlot(input: SlotInput): Promise<Slot> {
   checkImage(input.imageUrl);
   const { data, error } = await getSupabaseAdmin()

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { ADMIN_COOKIE, verifyAdminToken } from "@/app/utils/auth";
+import { ADMIN_COOKIE, verifyAdminToken, verifyPanelToken } from "@/app/utils/auth";
 import { safeEqual } from "@/lib/env";
 
 // Rutas de API que no pasan por el bearer global: son públicas o cada handler
@@ -23,6 +23,13 @@ const SELF_AUTH_API_PREFIXES = [
 // Overlays de OBS (public/overlay/): páginas sueltas sin datos dentro. Lo que
 // enseñan lo piden a /api/overlay/… con su clave, así que se sirven sin sesión.
 const PUBLIC_PAGE_PREFIXES = ["/overlay/"];
+
+// Panel del directo: lo único a lo que entra un mod (además del admin). Aquí se
+// mira el token; que el mod siga activo lo comprueba cada handler y la página
+// contra la base de datos (utils/panel/session).
+const DIRECTO_API_PREFIX = "/api/directo/";
+const DIRECTO_PAGE = "/directo";
+const isDirectoPage = (pathname: string) => pathname === DIRECTO_PAGE || pathname.startsWith(`${DIRECTO_PAGE}/`);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -55,16 +62,19 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next();
     }
 
-    if (pathname.startsWith("/api/admin/")) {
+    const panelApi = pathname.startsWith(DIRECTO_API_PREFIX);
+    if (pathname.startsWith("/api/admin/") || panelApi) {
       // CSRF: lo que cambia algo en el panel tiene que salir del propio panel.
       // El navegador manda `Origin` en todo POST/PUT/DELETE; si viene de otra
       // web (aunque sea del mismo dominio), se rechaza. Sin `Origin` (scripts,
-      // herramientas) sigue haciendo falta la sesión de admin.
+      // herramientas) sigue haciendo falta la sesión.
       if (!SAFE_METHODS.has(request.method) && !sameOrigin(request)) {
         return NextResponse.json({ success: false, error: "FORBIDDEN_ORIGIN" }, { status: 403 });
       }
-      const admin = await verifyAdminToken(request.cookies.get(ADMIN_COOKIE)?.value);
-      return admin ? NextResponse.next() : unauthorized();
+      // /api/admin: solo el admin. /api/directo: el admin o un mod.
+      const token = request.cookies.get(ADMIN_COOKIE)?.value;
+      const allowed = panelApi ? await verifyPanelToken(token) : await verifyAdminToken(token);
+      return allowed ? NextResponse.next() : unauthorized();
     }
 
     // Resto de la API (la consume el front): bearer compartido. Sin la
@@ -83,14 +93,21 @@ export async function proxy(request: NextRequest) {
       : unauthorized();
   }
 
-  if (pathname === "/login" || PUBLIC_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+  if (
+    pathname === "/login" ||
+    pathname === "/robots.txt" ||
+    PUBLIC_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
     return NextResponse.next();
   }
 
-  // Cualquier otra página es del panel.
+  // Cualquier otra página es del panel: solo el admin, salvo /directo, a la que
+  // también entra un mod. Un mod que va a otra página acaba en /directo.
   const token = request.cookies.get(ADMIN_COOKIE)?.value;
-  if (await verifyAdminToken(token)) {
-    return NextResponse.next();
+  const user = await verifyPanelToken(token);
+  if (user?.role === "admin") return NextResponse.next();
+  if (user?.role === "mod") {
+    return isDirectoPage(pathname) ? NextResponse.next() : NextResponse.redirect(new URL(DIRECTO_PAGE, request.url));
   }
 
   const response = NextResponse.redirect(new URL("/login", request.url));

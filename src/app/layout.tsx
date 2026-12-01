@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "MateoZ Shop - Admin Dashboard",
+  // El panel no es para buscadores: ninguna página se indexa ni se sigue.
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
 export default function RootLayout({
