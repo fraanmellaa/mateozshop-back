@@ -3,11 +3,11 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudRain, Coins, LogOut, Plus, Search, Timer, X } from "lucide-react";
+import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Timer, X } from "lucide-react";
 import { toast } from "sonner";
 
 import type { PanelAction } from "@/app/utils/panel/actions";
-import type { DirectoClassic, DirectoState, DirectoTemplate } from "@/app/utils/panel/directo";
+import type { DirectoClassic, DirectoLastClassic, DirectoState, DirectoTemplate } from "@/app/utils/panel/directo";
 import { LLUVIA_BOTONES, LLUVIA_MAX, LLUVIA_MIN } from "@/app/utils/panel/schemas";
 
 /**
@@ -688,10 +688,28 @@ function ClassicItem({
   );
 }
 
-function ClassicForm({ templates, act, busy }: { templates: DirectoTemplate[]; act: Act; busy: boolean }) {
-  const [title, setTitle] = useState("");
-  const [options, setOptions] = useState<string[]>(["", ""]);
-  const [seconds, setSeconds] = useState<number | null>(null);
+function ClassicForm({
+  templates,
+  act,
+  busy,
+  initial = null,
+}: {
+  templates: DirectoTemplate[];
+  act: Act;
+  busy: boolean;
+  /** Relleno con la última (botón «Repetir la última»): solo hay que cambiar el título. */
+  initial?: DirectoLastClassic | null;
+}) {
+  const [title, setTitle] = useState(initial?.titulo ?? "");
+  const [options, setOptions] = useState<string[]>(initial ? initial.opciones.slice(0, 6) : ["", ""]);
+  const [seconds, setSeconds] = useState<number | null>(initial?.segundos ?? null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // Al repetir, el foco va al título con el texto seleccionado: se escribe la slot nueva y Enter.
+  useEffect(() => {
+    if (!initial) return;
+    titleRef.current?.focus();
+    titleRef.current?.select();
+  }, [initial]);
   const [templateId, setTemplateId] = useState<number | null>(null);
 
   const clean = options.map((option) => option.trim());
@@ -699,6 +717,20 @@ function ClassicForm({ templates, act, busy }: { templates: DirectoTemplate[]; a
     title.trim().length >= 3 &&
     clean.every((option) => option.length > 0) &&
     new Set(clean.map((option) => option.toLowerCase())).size === clean.length;
+
+  const submit = async () => {
+    if (busy || !valid) return;
+    const opened = await act(
+      "abrir-apuesta",
+      { titulo: title.trim(), opciones: clean, segundos: seconds, ...(templateId ? { plantillaId: templateId } : {}) },
+      "Predicción abierta"
+    );
+    if (opened) {
+      setTitle("");
+      setOptions(["", ""]);
+      setTemplateId(null);
+    }
+  };
 
   const applyTemplate = (id: number | null) => {
     setTemplateId(id);
@@ -737,7 +769,14 @@ function ClassicForm({ templates, act, busy }: { templates: DirectoTemplate[]; a
         </label>
         <input
           id="apuesta-titulo"
+          ref={titleRef}
           className={inputClass}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submit();
+            }
+          }}
           placeholder="¿Cuánto sacamos en el bonus hunt?"
           maxLength={200}
           value={title}
@@ -796,18 +835,7 @@ function ClassicForm({ templates, act, busy }: { templates: DirectoTemplate[]; a
         kind="gold"
         className="min-h-14 text-base"
         disabled={busy || !valid}
-        onClick={async () => {
-          const opened = await act(
-            "abrir-apuesta",
-            { titulo: title.trim(), opciones: clean, segundos: seconds, ...(templateId ? { plantillaId: templateId } : {}) },
-            "Predicción abierta"
-          );
-          if (opened) {
-            setTitle("");
-            setOptions(["", ""]);
-            setTemplateId(null);
-          }
-        }}
+        onClick={() => void submit()}
       >
         Abrir
       </Btn>
@@ -818,6 +846,8 @@ function ClassicForm({ templates, act, busy }: { templates: DirectoTemplate[]; a
 function ClassicCard({ state, now, act, busy }: { state: DirectoState; now: number; act: Act; busy: boolean }) {
   const [hidden, setHidden] = useState<number[]>([]);
   const [adding, setAdding] = useState(false);
+  // «Repetir la última»: el formulario sale relleno con la última que se abrió.
+  const [prefill, setPrefill] = useState<DirectoLastClassic | null>(null);
   const items = state.apuestas.filter((p) => !(p.estado === "resultado" && hidden.includes(p.id)));
   const showForm = items.length === 0 || adding;
 
@@ -829,21 +859,50 @@ function ClassicCard({ state, now, act, busy }: { state: DirectoState; now: numb
           <ClassicItem key={p.id} p={p} now={now} act={act} busy={busy} onHide={() => setHidden([...hidden, p.id])} />
         ))}
         {showForm ? (
-          <ClassicForm
-            templates={state.plantillas}
-            busy={busy}
-            act={async (path, body, done) => {
-              const ok = await act(path, body, done);
-              if (ok) setAdding(false);
-              return ok;
-            }}
-          />
+          <>
+            {state.ultima && !prefill && (
+              <Btn className="justify-self-start" onClick={() => setPrefill(state.ultima)}>
+                <span className="flex items-center gap-1.5">
+                  <RotateCcw size={16} /> Repetir la última
+                </span>
+              </Btn>
+            )}
+            <ClassicForm
+              key={prefill ? `prefill-${prefill.titulo}` : "nueva"}
+              templates={state.plantillas}
+              initial={prefill}
+              busy={busy}
+              act={async (path, body, done) => {
+                const ok = await act(path, body, done);
+                if (ok) {
+                  setAdding(false);
+                  setPrefill(null);
+                }
+                return ok;
+              }}
+            />
+          </>
         ) : (
-          <Btn className="justify-self-start" onClick={() => setAdding(true)}>
-            <span className="flex items-center gap-1.5">
-              <Plus size={16} /> Abrir otra
-            </span>
-          </Btn>
+          <div className="flex flex-wrap gap-2">
+            <Btn className="justify-self-start" onClick={() => setAdding(true)}>
+              <span className="flex items-center gap-1.5">
+                <Plus size={16} /> Abrir otra
+              </span>
+            </Btn>
+            {state.ultima && (
+              <Btn
+                className="justify-self-start"
+                onClick={() => {
+                  setPrefill(state.ultima);
+                  setAdding(true);
+                }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <RotateCcw size={16} /> Repetir la última
+                </span>
+              </Btn>
+            )}
+          </div>
         )}
       </div>
     </section>

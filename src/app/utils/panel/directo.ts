@@ -53,6 +53,9 @@ export type DirectoClassic = {
 
 export type DirectoTemplate = { id: number; titulo: string; opciones: string[] };
 
+/** La última predicción con puntos que se abrió (para «Repetir la última»). */
+export type DirectoLastClassic = { titulo: string; opciones: string[]; segundos: number | null };
+
 export type DirectoState = {
   /** Hora del servidor (segundos Unix), para las cuentas atrás. */
   ahora: number;
@@ -62,6 +65,8 @@ export type DirectoState = {
   /** Predicciones con puntos en marcha (abiertas o esperando resultado) y las resueltas hace poco. */
   apuestas: DirectoClassic[];
   plantillas: DirectoTemplate[];
+  /** La última Classic abierta (esté como esté), o null si no hay ninguna. */
+  ultima: DirectoLastClassic | null;
   lluvias: { dadoHoy: number; tope: number };
   acciones: PanelAction[];
 };
@@ -72,6 +77,17 @@ const RESULT_SECONDS = 15 * 60;
 async function rainToday(): Promise<number> {
   const { data, error } = await getSupabaseAdmin().rpc("stream_points_given_today");
   return error ? 0 : Number(data) || 0;
+}
+
+/** Título, opciones y tiempo de la Classic abierta más reciente. */
+export function lastClassic(
+  items: Array<{ title: string; createdAt: number; lockMode: string; locksAt: number | null; options: Array<{ text: string }> }>
+): DirectoLastClassic | null {
+  const last = items.reduce<(typeof items)[number] | null>((best, p) => (!best || p.createdAt > best.createdAt ? p : best), null);
+  if (!last) return null;
+  const seconds =
+    last.lockMode === "timer" && last.locksAt !== null ? Math.max(10, Math.round(last.locksAt - last.createdAt)) : null;
+  return { titulo: last.title, opciones: last.options.map((option) => option.text), segundos: seconds };
 }
 
 async function loadState(): Promise<DirectoState> {
@@ -116,6 +132,7 @@ async function loadState(): Promise<DirectoState> {
     directo: { on: live.live, kick: live.kick, twitch: live.twitch },
     bono: { ...bonusOverlay(bonus), terminaEn: bonus && bonus.status === "open" ? bonus.closesAt : null },
     apuestas,
+    ultima: lastClassic(classic.items),
     plantillas: classic.templates
       .filter((template) => template.isActive)
       .map((template) => ({ id: template.id, titulo: template.title, opciones: template.options })),
