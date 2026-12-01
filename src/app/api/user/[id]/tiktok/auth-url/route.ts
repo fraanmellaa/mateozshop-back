@@ -72,6 +72,14 @@ export async function GET(
       },
     });
   } catch (error) {
+    // Sin las claves de TikTok configuradas: 503 con un motivo claro, no un 500.
+    if (error instanceof Error && error.message.startsWith("MISSING_TIKTOK_CREDENTIALS")) {
+      console.error("TikTok sin configurar:", error.message);
+      return NextResponse.json(
+        { success: false, error: "TIKTOK_NOT_CONFIGURED", message: "TikTok no está disponible ahora mismo." },
+        { status: 503 }
+      );
+    }
     console.error("Error generando la URL de autorización de TikTok:", error);
     return NextResponse.json(
       { success: false, error: "TIKTOK_AUTH_URL_FAILED" },

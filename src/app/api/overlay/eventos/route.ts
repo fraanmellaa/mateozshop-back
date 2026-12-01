@@ -17,10 +17,19 @@ export async function GET(request: NextRequest) {
   const raw = request.nextUrl.searchParams.get("desde");
   const since = raw !== null && /^\d{1,15}$/.test(raw) ? Number(raw) : null;
 
-  try {
-    return NextResponse.json(await getStreamEvents(since), { headers: noStore });
-  } catch (error) {
-    console.error("Error reading stream events:", error);
-    return NextResponse.json({ error: "error" }, { status: 500, headers: noStore });
+  // Un fallo suelto de Supabase se reintenta una vez. Si vuelve a fallar, 503:
+  // el overlay no toca su posición y lo vuelve a pedir a los 2 s, así que no se
+  // pierde ni se repite ninguna lluvia.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return NextResponse.json(await getStreamEvents(since), { headers: noStore });
+    } catch (error) {
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
+      console.error("Error reading stream events:", error);
+      return NextResponse.json({ error: "unavailable" }, { status: 503, headers: noStore });
+    }
   }
 }
