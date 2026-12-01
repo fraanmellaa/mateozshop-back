@@ -7,6 +7,10 @@ import { syncLiveState } from "@/app/utils/live";
 import { markSubscriptionRevoked } from "@/app/utils/live/connections";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
+// Los comandos del chat se ejecutan en segundo plano (`after`) y alguno espera
+// unos segundos antes de contestar (respuestas agrupadas, lluvias seguidas).
+export const maxDuration = 60;
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

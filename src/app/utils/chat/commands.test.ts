@@ -84,3 +84,32 @@ describe("isChatCommand", () => {
     }
   });
 });
+
+describe("comandos nuevos", () => {
+  it("!prediccion y !p son lo mismo que !paga", () => {
+    expect(parseChatCommand("!prediccion 350")).toEqual({ type: "vote", number: 350 });
+    expect(parseChatCommand("!predicción 350,5")).toEqual({ type: "vote", number: 350.5 });
+    expect(parseChatCommand("!p 1.250€")).toEqual({ type: "vote", number: 1250 });
+    expect(parseChatCommand("!P 80")).toEqual({ type: "vote", number: 80 });
+    expect(parseChatCommand("!p")).toBeNull();
+    expect(parseChatCommand("!pepe 350")).toBeNull();
+  });
+
+  it("!puja, !top, !comandos y !cerrar van solos, sin nada detrás", () => {
+    expect(parseChatCommand("!puja")).toEqual({ type: "auction" });
+    expect(parseChatCommand(" !TOP ")).toEqual({ type: "top" });
+    expect(parseChatCommand("!comandos")).toEqual({ type: "help" });
+    expect(parseChatCommand("!cerrar")).toEqual({ type: "close" });
+    expect(parseChatCommand("!puntos")).toEqual({ type: "points" });
+    expect(parseChatCommand("!cerrar ya")).toBeNull();
+    expect(parseChatCommand("!topo")).toBeNull();
+  });
+
+  it("tampoco cuentan como actividad de chat", () => {
+    for (const text of ["!puja", "!top", "!comandos", "!cerrar", "!p 350", "!prediccion 350", "!cerrar ya"]) {
+      expect(isChatCommand(text), text).toBe(true);
+    }
+    expect(isChatCommand("!pepe hola")).toBe(false);
+    expect(isChatCommand("!topo")).toBe(false);
+  });
+});

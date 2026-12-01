@@ -1,4 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { announceNotice, claimNotice } from "@/app/utils/chat/announce";
+import { classicNotice } from "@/app/utils/chat/eventTexts";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
 import { betEvent } from "@/app/utils/overlays";
 import { addStreamEvent } from "@/app/utils/streamEvents";
@@ -639,7 +641,9 @@ export async function getClassicOverlayPrediction(resultSeconds = 60, id?: numbe
       p_result_seconds: resultSeconds,
       ...(id === undefined ? {} : { p_id: id }),
     });
-    return row ? normalizeClassic(row) : null;
+    const prediction = row ? normalizeClassic(row) : null;
+    if (prediction && id === undefined) await autoLockClassicPredictions([prediction]);
+    return prediction;
   } catch (error) {
     if (isNotAvailable(error)) return null;
     throw error;
@@ -647,19 +651,48 @@ export async function getClassicOverlayPrediction(resultSeconds = 60, id?: numbe
 }
 
 /**
- * Apunta el evento `apuesta` para el bot de Discord con la predicción tal como
- * está ahora (al abrirla, cerrarla, resolverla o anularla). Nunca lanza.
+ * Cierre automático: a una predicción con temporizador que ya ha agotado su
+ * tiempo se le cierran las apuestas de verdad (hasta ahora solo dejaba de
+ * admitirlas) y se avisa, una sola vez, igual que si se cerrara a mano. Lo
+ * llaman las lecturas (overlay, panel del directo). Nunca lanza.
  */
-export async function emitBetEvent(id: number): Promise<void> {
-  try {
-    const prediction = await getClassicOverlayPrediction(60, id);
-    if (prediction) await addStreamEvent("apuesta", betEvent(prediction));
-  } catch (error) {
-    console.error(`[EVENTS] no se pudo apuntar el evento de la predicción ${id}:`, error);
+export async function autoLockClassicPredictions(items: ClassicPrediction[]): Promise<void> {
+  for (const p of items) {
+    if (p.status !== "open" || p.votable || p.lockMode !== "timer") continue;
+    try {
+      await rpc("classic_prediction_lock", { p_prediction_id: p.id, p_admin: "auto" });
+      p.status = "locked";
+      await emitBetEvent(p.id);
+    } catch (error) {
+      console.error(`[CLASSIC] no se pudo cerrar la predicción ${p.id} al acabar el tiempo:`, error);
+    }
   }
 }
 
-/** Una predicción por su id (para los avisos del chat al cerrarla o resolverla). */
+/**
+ * Avisa de cómo está ahora una predicción con puntos (abierta, cerrada, con
+ * resultado o anulada): apunta el evento `apuesta` para el bot de Discord y lo
+ * dice en el chat de Kick y de Twitch. Es el ÚNICO sitio desde el que se avisa
+ * y cada estado se avisa una sola vez. Nunca lanza.
+ */
+export async function emitBetEvent(id: number): Promise<void> {
+  try {
+    let prediction: ClassicPrediction | null = await getClassicOverlayPrediction(60, id);
+    // Sin la migración 0051 no se puede pedir por id: se busca en el listado del panel.
+    if (!prediction) prediction = await getClassicPrediction(id);
+    if (!prediction) return;
+    const shown = prediction;
+    const now = Math.floor(Date.now() / 1000);
+    if (!(await claimNotice(`apuesta:${id}:${classicNotice(shown, "kick", now).estado}`))) return;
+
+    await addStreamEvent("apuesta", betEvent(shown));
+    await announceNotice((platform) => classicNotice(shown, platform, now));
+  } catch (error) {
+    console.error(`[EVENTS] no se pudo avisar de la predicción ${id}:`, error);
+  }
+}
+
+/** Una predicción por su id, sacada del listado del panel. */
 export async function getClassicPrediction(id: number): Promise<AdminClassicPrediction | null> {
   const { items } = await listClassicPredictionsForAdmin();
   return items.find((item) => item.id === id) ?? null;

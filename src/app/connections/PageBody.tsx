@@ -201,9 +201,8 @@ export default function PageBody({
                 <div className="md:col-span-2">
                   <dt className="text-muted-foreground">Bot del chat</dt>
                   <dd className="text-foreground">
-                    {c.can_chat
-                      ? "Puede escribir en el chat (respuestas a !bet, !paga y !puntos, y avisos de las predicciones)."
-                      : "Falta el permiso para escribir en el chat: desconecta y vuelve a conectar esta cuenta para concederlo. Mientras tanto los comandos funcionan, pero el bot no contesta."}
+                    Esta conexión solo lee el chat. Quien escribe es la cuenta del bot, que se conecta en Ajustes → «Bot
+                    del chat».
                   </dd>
                 </div>
               </dl>

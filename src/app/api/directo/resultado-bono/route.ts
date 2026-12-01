@@ -2,8 +2,7 @@ import { after } from "next/server";
 
 import { directoAction } from "@/app/utils/panel/directo";
 import { resultadoBonoSchema } from "@/app/utils/panel/schemas";
-import { noticeBonusChange } from "@/app/utils/predictionNotices";
-import { resolveStreamPrediction } from "@/app/utils/streamPredictions";
+import { resolveStreamPrediction, emitBonusEvent } from "@/app/utils/streamPredictions";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +10,6 @@ export const dynamic = "force-dynamic";
 // no paga dos veces.
 export const POST = directoAction("resultado-bono", resultadoBonoSchema, async ({ id, euros }) => {
   await resolveStreamPrediction(id, { number: euros });
-  after(() => noticeBonusChange(id, "resolve"));
+  after(() => emitBonusEvent(id));
   return { id, euros };
 });

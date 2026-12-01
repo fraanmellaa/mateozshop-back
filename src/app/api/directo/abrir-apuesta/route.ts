@@ -1,10 +1,9 @@
 import { after } from "next/server";
 
-import { createClassicPrediction, listClassicPredictionsForAdmin } from "@/app/utils/classicPredictions";
+import { createClassicPrediction, listClassicPredictionsForAdmin, emitBetEvent } from "@/app/utils/classicPredictions";
 import { CLASSIC_DEFAULT_MAX_BET, CLASSIC_DEFAULT_MIN_BET } from "@/app/utils/classicPredictions/schema";
 import { directoAction } from "@/app/utils/panel/directo";
 import { abrirApuestaSchema } from "@/app/utils/panel/schemas";
-import { noticeClassicChange } from "@/app/utils/predictionNotices";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +28,6 @@ export const POST = directoAction("abrir-apuesta", abrirApuestaSchema, async (in
     },
     user.username
   );
-  after(() => noticeClassicChange(id, "open"));
+  after(() => emitBetEvent(id));
   return { id, titulo: input.titulo, opciones: input.opciones.length, segundos: input.segundos };
 });

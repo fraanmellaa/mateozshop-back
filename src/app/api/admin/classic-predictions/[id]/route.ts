@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
-import { cancelClassicPrediction, lockClassicPrediction, resolveClassicPrediction } from "@/app/utils/classicPredictions";
+import { cancelClassicPrediction, lockClassicPrediction, resolveClassicPrediction, emitBetEvent } from "@/app/utils/classicPredictions";
 import { classicAdminActionSchema, optionOf } from "@/app/utils/classicPredictions/schema";
-import { noticeClassicChange } from "@/app/utils/predictionNotices";
 
 import { badId, fail, invalid, parseId } from "../shared";
 
@@ -27,18 +26,18 @@ export async function POST(request: NextRequest, { params }: Params) {
     const action = parsed.data;
     if (action.action === "lock") {
       await lockClassicPrediction(id, admin.username);
-      after(() => noticeClassicChange(id, "lock"));
+      after(() => emitBetEvent(id));
       return NextResponse.json({ success: true });
     }
     if (action.action === "cancel") {
       const data = await cancelClassicPrediction(id, admin.username);
-      if (!data.duplicate) after(() => noticeClassicChange(id, "cancel"));
+      if (!data.duplicate) after(() => emitBetEvent(id));
       return NextResponse.json({ success: true, data });
     }
     const option = optionOf(action);
     if (option === null) return NextResponse.json({ success: false, error: "Elige la opción ganadora" }, { status: 400 });
     const data = await resolveClassicPrediction(id, option, admin.username);
-    if (!data.duplicate) after(() => noticeClassicChange(id, { resolved: data }));
+    if (!data.duplicate) after(() => emitBetEvent(id));
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return fail(error, "Error updating classic prediction");

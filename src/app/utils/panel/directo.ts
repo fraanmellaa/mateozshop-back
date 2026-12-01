@@ -5,6 +5,7 @@ import type { PanelUser } from "@/app/utils/auth";
 import {
   CLASSIC_PREDICTION_MESSAGES,
   ClassicPredictionError,
+  autoLockClassicPredictions,
   listClassicPredictionsForAdmin,
 } from "@/app/utils/classicPredictions";
 import { classicLetter } from "@/app/utils/classicPredictions/schema";
@@ -83,6 +84,8 @@ async function loadState(): Promise<DirectoState> {
     listPanelActions(20),
   ]);
   const ahora = Math.floor(Date.now() / 1000);
+  // A las de temporizador que ya han agotado su tiempo se les cierran las apuestas (y se avisa).
+  await autoLockClassicPredictions(classic.items);
 
   const apuestas = classic.items
     .filter(

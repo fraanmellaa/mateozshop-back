@@ -1,10 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 
 import { announceStreamPoints } from "@/app/utils/chat/announce";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
 import { noStore, refuseStreamRequest } from "@/app/utils/streamKeys";
 
 export const dynamic = "force-dynamic";
+// El aviso en el chat va en segundo plano y puede esperar unos segundos.
+export const maxDuration = 60;
 
 // Botones del Stream Deck: GET /api/streamdeck?puntos=50&key=STREAMDECK_KEY
 // Reparte esa cantidad a cada espectador que cumple la regla de presencia, igual
@@ -44,8 +46,8 @@ export async function GET(request: NextRequest) {
         result.reason === "INVALID_AMOUNT" ? 400 : 409
       );
     }
-    // El mismo mensaje en el chat que con el comando.
-    await announceStreamPoints(result);
+    // El mismo mensaje en el chat que con el comando (en segundo plano).
+    after(() => announceStreamPoints(result));
     return reply({ ok: true, dados: result.points, personas: result.recipients, quedan_hoy: result.left }, 200);
   } catch (error) {
     console.error("Error granting stream points:", error);

@@ -3,19 +3,40 @@ import { STREAM_POINTS_MAX } from "@/app/utils/economy/schema";
 /**
  * Comandos del chat (Kick y Twitch). Módulo puro: solo entiende el texto.
  *
- *   !lluvia 50      reparte puntos (solo el streamer o un moderador)
  *   !bet A 500      juega 500 puntos a la opción A de la predicción abierta
  *   !bet a all      juega todo el saldo
- *   !paga 350       pone su número en «¿cuánto paga el bono?» (350€, 350,50…)
+ *   !paga 350       pone su número en «¿cuánto paga el bono?» (350€, 350,50…);
+ *                   también `!prediccion 350` y `!p 350`
  *   !puntos         pregunta su saldo
+ *   !puja           la puja que va ahora
+ *   !top            el top 3 del mes
+ *   !comandos       la lista de comandos
+ *
+ * Solo el streamer o un moderador:
+ *   !lluvia 50      reparte puntos
+ *   !cerrar         cierra la predicción que esté abierta
  */
 export type ChatCommand =
   | { type: "rain"; points: number }
   | { type: "bet"; option: number; amount: number | null; all: boolean }
   | { type: "vote"; number: number }
-  | { type: "points" };
+  | { type: "points" }
+  | { type: "auction" }
+  | { type: "top" }
+  | { type: "help" }
+  | { type: "close" };
 
-const COMMAND_WORD = /^!(lluvia|bigwin|maxwin|bet|paga|puntos)(\s|$)/i;
+/** Comandos que no llevan nada detrás. */
+const SIMPLE: Record<string, ChatCommand> = {
+  puntos: { type: "points" },
+  puja: { type: "auction" },
+  top: { type: "top" },
+  comandos: { type: "help" },
+  cerrar: { type: "close" },
+};
+
+const COMMAND_WORD =
+  /^!(lluvia|bigwin|maxwin|bet|paga|prediccion|predicción|p|puntos|puja|top|comandos|cerrar)(\s|$)/i;
 
 /** ¿El mensaje es un comando (bien o mal escrito)? Los comandos no cuentan como actividad de chat. */
 export function isChatCommand(text: string): boolean {
@@ -54,12 +75,12 @@ export function parseBetCommand(text: string): { option: number; amount: number 
 }
 
 /**
- * `!paga 350`: un número con dos decimales como mucho. Admite el símbolo
+ * `!paga 350` (o `!prediccion 350`, `!p 350`): un número con dos decimales como mucho. Admite el símbolo
  * (`350€`, `287x`), la coma o el punto decimal (`350,50`, `350.5`) y el punto de
  * los miles (`1.250` son mil doscientos cincuenta; `1.250,5` también vale).
  */
 export function parseVoteCommand(text: string): { number: number } | null {
-  const match = /^!paga\s+([\d.,]+)\s*(?:€|eur|euros?|x)?$/i.exec(text.trim());
+  const match = /^!(?:paga|prediccion|predicción|p)\s+([\d.,]+)\s*(?:€|eur|euros?|x)?$/i.exec(text.trim());
   if (!match) return null;
   const raw = match[1];
   let value: number;
@@ -73,7 +94,8 @@ export function parseVoteCommand(text: string): { number: number } | null {
 export function parseChatCommand(text: string): ChatCommand | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith("!")) return null;
-  if (/^!puntos$/i.test(trimmed)) return { type: "points" };
+  const simple = /^!([a-z]+)$/i.exec(trimmed);
+  if (simple && SIMPLE[simple[1].toLowerCase()]) return SIMPLE[simple[1].toLowerCase()];
   const rain = parseRainCommand(trimmed);
   if (rain) return { type: "rain", ...rain };
   const bet = parseBetCommand(trimmed);

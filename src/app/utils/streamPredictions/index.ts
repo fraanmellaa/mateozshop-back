@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { type PredictionSlot, setPredictionSlot } from "@/app/utils/classicPredictions";
+import { announceNotice, claimNotice } from "@/app/utils/chat/announce";
+import { bonusNotice } from "@/app/utils/chat/eventTexts";
 import { type BetOrigin, toBetOrigin } from "@/app/utils/classicPredictions/schema";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
 import { bonusEvent } from "@/app/utils/overlays";
@@ -355,16 +357,29 @@ export async function autoCloseStreamPrediction(): Promise<number | null> {
 }
 
 /**
- * Apunta el evento `bono` para el bot de Discord con la predicción tal como
- * está ahora (al abrirla, cerrarla, resolverla o anularla). Solo las de número.
- * Nunca lanza.
+ * Avisa de cómo está ahora una predicción de número (abierta, cerrada, con
+ * resultado o anulada): apunta el evento `bono` para el bot de Discord y lo
+ * dice en el chat de Kick y de Twitch. Es el ÚNICO sitio desde el que se avisa,
+ * lo dispare quien lo dispare (panel de admin, /directo, `!cerrar`, cierre
+ * automático), y cada estado se avisa una sola vez. Nunca lanza.
  */
 export async function emitBonusEvent(id: number): Promise<void> {
   try {
-    const prediction = await getStreamOverlayPrediction(60, id);
-    if (prediction) await addStreamEvent("bono", bonusEvent(prediction));
+    let prediction = await getStreamOverlayPrediction(60, id);
+    if (!prediction) {
+      // Sin la migración 0051 no se puede pedir por id: vale la del overlay si es esta.
+      const current = await getStreamOverlayPrediction(60);
+      prediction = current && current.id === id ? current : null;
+    }
+    if (!prediction) return;
+    const shown = prediction;
+    const now = Math.floor(Date.now() / 1000);
+    if (!(await claimNotice(`bono:${id}:${bonusNotice(shown, "kick", now).estado}`))) return;
+
+    await addStreamEvent("bono", bonusEvent(shown));
+    await announceNotice((platform) => bonusNotice(shown, platform, now));
   } catch (error) {
-    console.error(`[EVENTS] no se pudo apuntar el evento de la predicción ${id}:`, error);
+    console.error(`[EVENTS] no se pudo avisar de la predicción ${id}:`, error);
   }
 }
 

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse, after } from "next/server";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
-import { noticeBonusChange } from "@/app/utils/predictionNotices";
 import {
   createStreamPrediction,
   getStreamPredictionSettings,
   listStreamPredictions,
   STREAM_PREDICTION_MESSAGES,
   StreamPredictionError,
+  emitBonusEvent,
 } from "@/app/utils/streamPredictions";
 import { createStreamPredictionSchema } from "@/app/utils/streamPredictions/schema";
 
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
   try {
     const created = await createStreamPrediction(parsed.data, admin.username);
     // Aviso al bot de Discord (solo las de número), en segundo plano.
-    if (parsed.data.kind === "number") after(() => noticeBonusChange(created.id, "open"));
+    if (parsed.data.kind === "number") after(() => emitBonusEvent(created.id));
     return NextResponse.json({ success: true, data: created }, { status: 201 });
   } catch (error) {
     return fail(error, "Error creating stream prediction");

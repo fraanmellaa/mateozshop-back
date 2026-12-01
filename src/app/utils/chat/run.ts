@@ -1,24 +1,44 @@
-import { betOpenClassicPrediction } from "@/app/utils/classicPredictions";
+import {
+  betOpenClassicPrediction,
+  emitBetEvent,
+  getClassicOverlayPrediction,
+  lockClassicPrediction,
+} from "@/app/utils/classicPredictions";
 import { classicLetter } from "@/app/utils/classicPredictions/schema";
+import { getMonthlyLeaderboard } from "@/app/utils/economy/leaderboard";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
+import { adMonth } from "@/app/utils/economy/time";
 import { betRefusal, voteRefusal } from "@/app/utils/predictionRefusals";
+import { getProducts } from "@/app/utils/products";
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
-import { voteStreamPrediction } from "@/app/utils/streamPredictions";
+import {
+  closeStreamPrediction,
+  emitBonusEvent,
+  getStreamOverlayPrediction,
+  voteStreamPrediction,
+} from "@/app/utils/streamPredictions";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-import { announceStreamPoints, fmtInt, fmtNum } from "./announce";
+import { announceStreamPoints } from "./announce";
 import { type ChatPlatform, replyInChat } from "./bot";
 import type { ChatCommand } from "./commands";
+import { fmtClock, fmtInt, fmtNum } from "./format";
 
 /**
  * Ejecuta un comando del chat y contesta con el bot. Lo llaman los webhooks
  * de Kick y Twitch en segundo plano (`after`), después de responder a la
  * plataforma. Nunca lanza.
  *
- *  · `!lluvia 50`: solo el streamer o un moderador (no hace falta que estén
- *    vinculados a la tienda).
+ *  · `!lluvia 50` y `!cerrar`: solo el streamer o un moderador (la insignia
+ *    llega en el mensaje; no hace falta que estén vinculados a la tienda). Si
+ *    los escribe otra persona, se ignoran sin contestar.
+ *  · `!puja`, `!top`, `!comandos`: cualquiera.
  *  · `!bet`, `!paga`, `!puntos`: cualquiera con la cuenta vinculada y sin baneo.
  *    A quien no está vinculado se le dice que se vincule.
+ *
+ * Ningún comando tiene lógica propia: todos llaman a las mismas funciones que
+ * la web, la extensión, el panel y el bot de Discord. Al bot le toca una
+ * respuesta por persona cada 30 segundos, como mucho.
  */
 export type ChatCommandContext = {
   platform: ChatPlatform;
@@ -40,8 +60,85 @@ const RAIN_REFUSALS: Record<StreamPointsRefusal, string> = {
   MIGRATION_MISSING: "falta aplicar la migración 0048",
 };
 
-/** Respuestas a quien no puede usar el comando: como mucho una cada 30 segundos por persona. */
-const NOTICE_RULE = { max: 1, windowSeconds: 30 };
+/** El bot contesta a cada persona como mucho una vez cada 30 segundos. */
+const REPLY_RULE = { max: 1, windowSeconds: 30 };
+
+/** Contesta a quien escribió el comando, si no se le ha contestado ya en los últimos 30 segundos. */
+async function reply(context: ChatCommandContext, text: string): Promise<void> {
+  if (!memoryRateLimit(`chat-reply:${context.platform}:${context.chatterId}`, REPLY_RULE)) return;
+  await replyInChat(context.platform, text);
+}
+
+/** En Kick se puede poner la web; en Twitch, nunca. */
+const site = (platform: ChatPlatform) => (platform === "kick" ? " · mateoz.com" : "");
+
+// ───────────── textos de !puja, !top y !comandos (puros, para probarlos) ─────────────
+
+export type AuctionInfo = {
+  name: string;
+  bid: number;
+  bidder: string | null;
+  minBid: number;
+  /** Segundos que faltan para que cierre. */
+  left: number;
+};
+
+export function auctionText(auction: AuctionInfo | null, platform: ChatPlatform): string {
+  if (!auction) return "Ahora no hay ninguna puja abierta";
+  const state = auction.bidder
+    ? `${fmtInt(auction.bid)} pts, va ganando @${auction.bidder}`
+    : `sin pujas todavía, puja mínima ${fmtInt(auction.minBid)} pts`;
+  return `Se puja por ${auction.name}: ${state}, cierra en ${fmtClock(auction.left)}${site(platform)}`;
+}
+
+export function topText(entries: Array<{ position: number; username: string; points: number }>): string {
+  if (entries.length === 0) return "Todavía no hay top este mes";
+  return `Top del mes: ${entries.map((e) => `${e.position}. @${e.username} ${fmtInt(e.points)}`).join(" · ")}`;
+}
+
+export const COMMANDS_TEXT = "!puntos · !paga 350 · !bet A 500 · !puja · !top";
+
+/** La puja en marcha que cierra antes, o null si no hay ninguna. */
+async function currentAuction(): Promise<AuctionInfo | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const [next] = (await getProducts())
+    .filter(
+      (p) =>
+        (p.auction_status === "in_progress" || p.auction_status === "finalizing") &&
+        p.auction_ends_at !== null &&
+        p.auction_ends_at > now
+    )
+    .sort((a, b) => (a.auction_ends_at ?? 0) - (b.auction_ends_at ?? 0));
+  if (!next) return null;
+  return {
+    name: next.name,
+    bid: Number(next.current_bid) || 0,
+    bidder: next.current_bidder_name ?? null,
+    minBid: Number(next.min_next_bid) || 0,
+    left: (next.auction_ends_at ?? now) - now,
+  };
+}
+
+/**
+ * `!cerrar`: cierra la predicción que esté abierta, la que sea. Si hay un
+ * «¿cuánto paga?» abierto, ese; si no, la predicción con puntos en la que se
+ * está apostando. El aviso de «cerradas» sale por el camino de siempre.
+ */
+async function closeOpenPrediction(context: ChatCommandContext): Promise<void> {
+  const bonus = await getStreamOverlayPrediction();
+  if (bonus?.status === "open") {
+    await closeStreamPrediction(bonus.id);
+    await emitBonusEvent(bonus.id);
+    return;
+  }
+  const classic = await getClassicOverlayPrediction();
+  if (classic?.status === "open" && classic.votable) {
+    await lockClassicPrediction(classic.id, `chat:${context.chatterName}`.slice(0, 60));
+    await emitBetEvent(classic.id);
+    return;
+  }
+  await reply(context, `@${context.chatterName} no hay ninguna predicción abierta`);
+}
 
 /** Id repetible para la jugada, sacado del id del mensaje del chat (8–64 caracteres seguros). */
 export function chatRequestId(platform: ChatPlatform, messageId: string): string {
@@ -114,8 +211,8 @@ async function voteReply(context: ChatCommandContext, userId: number, number: nu
 
 export async function runChatCommand(command: ChatCommand, context: ChatCommandContext): Promise<void> {
   const who = `@${context.chatterName}`;
-  const chatter = `${context.platform}:${context.chatterId}`;
   try {
+    // Solo el streamer y los moderadores. A los demás no se les contesta.
     if (command.type === "rain") {
       if (!context.authorized) return;
       const result = await grantStreamPoints({
@@ -124,34 +221,42 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
         eventId: `${context.platform}:${context.messageId}`,
       });
       if (result.ok) await announceStreamPoints(result);
-      else await replyInChat(context.platform, `${who} ${RAIN_REFUSALS[result.reason]}`);
+      else await reply(context, `${who} ${RAIN_REFUSALS[result.reason]}`);
       return;
     }
+    if (command.type === "close") {
+      if (context.authorized) await closeOpenPrediction(context);
+      return;
+    }
+
+    // Para cualquiera, tenga o no cuenta en la tienda.
+    if (command.type === "auction") return void (await reply(context, auctionText(await currentAuction(), context.platform)));
+    if (command.type === "top") {
+      const board = await getMonthlyLeaderboard(adMonth());
+      return void (await reply(context, topText(board.entries.slice(0, 3))));
+    }
+    if (command.type === "help") return void (await reply(context, COMMANDS_TEXT));
 
     // El resto son para usuarios de la tienda: sin vincular, se avisa (sin
     // enlace en Twitch); baneados, silencio.
     if (!context.user) {
-      if (memoryRateLimit(`chat-notice:${chatter}`, NOTICE_RULE)) {
-        const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
-        await replyInChat(context.platform, `${who} vincula tu cuenta ${where}`);
-      }
+      const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
+      await reply(context, `${who} vincula tu cuenta ${where}`);
       return;
     }
     if (context.user.is_banned) return;
     const userId = context.user.id;
 
     if (command.type === "points") {
-      if (!memoryRateLimit(`chat-points:${userId}`, NOTICE_RULE)) return;
       const { points, vip } = await balances(userId);
-      const text = `${who} tienes ${fmtInt(points)} puntos` + (vip !== null ? ` · ${fmtInt(vip)} VIP` : "");
-      await replyInChat(context.platform, text);
+      await reply(context, `${who} tienes ${fmtInt(points)} puntos` + (vip !== null ? ` · ${fmtInt(vip)} VIP` : ""));
       return;
     }
 
     if (!memoryRateLimit(`prediction:${userId}`, RATE_RULES.prediction)) return;
-    const reply =
+    const text =
       command.type === "bet" ? await betReply(context, userId, command) : await voteReply(context, userId, command.number);
-    if (reply) await replyInChat(context.platform, reply);
+    if (text) await reply(context, text);
   } catch (error) {
     console.error(`[CHAT] ${context.platform} !${command.type} falló:`, error);
   }

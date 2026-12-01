@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse, after } from "next/server";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
-import { noticeBonusChange } from "@/app/utils/predictionNotices";
 import {
   cancelStreamPrediction,
   closeStreamPrediction,
   resolveStreamPrediction,
   STREAM_PREDICTION_MESSAGES,
   StreamPredictionError,
+  emitBonusEvent,
 } from "@/app/utils/streamPredictions";
 import { adminActionSchema } from "@/app/utils/streamPredictions/schema";
 
@@ -38,16 +38,16 @@ export async function POST(request: NextRequest, { params }: Params) {
     const action = parsed.data;
     if (action.action === "close") {
       await closeStreamPrediction(id);
-      after(() => noticeBonusChange(id, "close"));
+      after(() => emitBonusEvent(id));
       return NextResponse.json({ success: true });
     }
     if (action.action === "cancel") {
       await cancelStreamPrediction(id);
-      after(() => noticeBonusChange(id, "cancel"));
+      after(() => emitBonusEvent(id));
       return NextResponse.json({ success: true });
     }
     const result = await resolveStreamPrediction(id, { option: action.option, number: action.number });
-    after(() => noticeBonusChange(id, "resolve"));
+    after(() => emitBonusEvent(id));
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof StreamPredictionError) {

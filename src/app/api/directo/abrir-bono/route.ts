@@ -2,8 +2,7 @@ import { after } from "next/server";
 
 import { directoAction } from "@/app/utils/panel/directo";
 import { abrirBonoSchema } from "@/app/utils/panel/schemas";
-import { noticeBonusChange } from "@/app/utils/predictionNotices";
-import { createStreamPrediction } from "@/app/utils/streamPredictions";
+import { createStreamPrediction, emitBonusEvent } from "@/app/utils/streamPredictions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +21,6 @@ export const POST = directoAction("abrir-bono", abrirBonoSchema, async (input, u
     },
     user.username
   );
-  after(() => noticeBonusChange(id, "open"));
+  after(() => emitBonusEvent(id));
   return { id, titulo: input.titulo, segundos: input.segundos };
 });

@@ -1,9 +1,13 @@
+import { after } from "next/server";
+
 import { announceStreamPoints } from "@/app/utils/chat/announce";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
 import { DirectoRefusal, directoAction } from "@/app/utils/panel/directo";
 import { lluviaSchema } from "@/app/utils/panel/schemas";
 
 export const dynamic = "force-dynamic";
+// El aviso en el chat va en segundo plano y puede esperar unos segundos.
+export const maxDuration = 60;
 
 const MOTIVOS: Record<StreamPointsRefusal, string> = {
   DAILY_CAP: "Ya se ha llegado al tope diario de puntos.",
@@ -23,7 +27,7 @@ export const POST = directoAction("lluvia", lluviaSchema, async ({ puntos }, use
     issuer: { platform: "streamdeck", id: `panel:${user.username}` },
   });
   if (!result.ok) throw new DirectoRefusal(MOTIVOS[result.reason], result.reason === "INVALID_AMOUNT" ? 400 : 409);
-  // El mismo mensaje en el chat que con el comando.
-  await announceStreamPoints(result);
+  // El mismo mensaje en el chat que con el comando (en segundo plano).
+  after(() => announceStreamPoints(result));
   return { puntos: result.points, personas: result.recipients, quedan: result.left };
 });

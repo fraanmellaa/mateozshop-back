@@ -30,21 +30,19 @@ type ConnectionRow = {
   updated_at: number;
 };
 
-const KICK_AUTHORIZE_URL = "https://id.kick.com/oauth/authorize";
-const KICK_TOKEN_URL = "https://id.kick.com/oauth/token";
-const KICK_API = "https://api.kick.com/public/v1";
-const TWITCH_AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
+export const KICK_AUTHORIZE_URL = "https://id.kick.com/oauth/authorize";
+export const KICK_TOKEN_URL = "https://id.kick.com/oauth/token";
+export const KICK_API = "https://api.kick.com/public/v1";
+export const TWITCH_AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
 
-// Kick: leer usuario y canal, suscribirse a eventos por webhook y escribir en
-// el chat (las respuestas del bot).
-const KICK_CHAT_SCOPE = "chat:write";
-const KICK_SCOPES = `user:read channel:read events:subscribe ${KICK_CHAT_SCOPE}`;
+// Kick: leer usuario y canal y suscribirse a eventos por webhook. Esta conexión
+// es solo para LEER el chat: quien escribe es la cuenta del bot (utils/chat/botAccount).
+const KICK_SCOPES = "user:read channel:read events:subscribe";
 const KICK_EVENTS = ["chat.message.sent", "livestream.status.updated"] as const;
 // Twitch: leer el chat como el propio canal. Con el token de aplicación, EventSub
 // por webhook exige además user:bot (de quien chatea) y channel:bot (del canal).
-// user:write:chat es para que el bot conteste en el chat.
-const TWITCH_CHAT_SCOPE = "user:write:chat";
-const TWITCH_SCOPES = `user:read:chat user:bot channel:bot ${TWITCH_CHAT_SCOPE}`;
+// channel:bot también deja que la cuenta del bot escriba en el canal.
+const TWITCH_SCOPES = "user:read:chat user:bot channel:bot";
 const TWITCH_CHAT_EVENT = "channel.chat.message";
 const TWITCH_LIVE_EVENTS = ["stream.online", "stream.offline"] as const;
 
@@ -56,7 +54,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 // ───────────────────────── configuración ─────────────────────────
 
-function kickCreds() {
+export function kickCreds() {
   return {
     clientId: process.env.KICK_STREAMER_CLIENT_ID || requireEnv("NEXT_PUBLIC_KICK_CLIENT_ID"),
     clientSecret: process.env.KICK_STREAMER_CLIENT_SECRET || requireEnv("KICK_CLIENT_SECRET"),
@@ -139,9 +137,9 @@ async function verifyStreamerState(platform: StreamerPlatform, state: string): P
   }
 }
 
-type Tokens = { access_token: string; refresh_token: string | null; expires_at: number | null; scopes: string | null };
+export type Tokens = { access_token: string; refresh_token: string | null; expires_at: number | null; scopes: string | null };
 
-async function requestTokens(url: string, params: Record<string, string>): Promise<Tokens> {
+export async function requestTokens(url: string, params: Record<string, string>): Promise<Tokens> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -163,7 +161,7 @@ async function requestTokens(url: string, params: Record<string, string>): Promi
   };
 }
 
-async function fetchIdentity(platform: StreamerPlatform, accessToken: string) {
+export async function fetchIdentity(platform: StreamerPlatform, accessToken: string) {
   if (platform === "kick") {
     const res = await fetch(`${KICK_API}/users`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -256,85 +254,6 @@ export async function completeStreamerConnection(platform: StreamerPlatform, cod
   if (error) throw error;
 
   await subscribePlatform(platform);
-}
-
-// ───────────────────────── escribir en el chat ─────────────────────────
-
-const chatScope = (platform: StreamerPlatform) => (platform === "kick" ? KICK_CHAT_SCOPE : TWITCH_CHAT_SCOPE);
-
-function hasChatScope(row: Pick<ConnectionRow, "platform" | "scopes"> | null): boolean {
-  return !!row && (row.scopes ?? "").split(/[\s,]+/).includes(chatScope(row.platform));
-}
-
-export type ChatSendResult = "sent" | "not_connected" | "no_permission" | "failed";
-
-/**
- * Manda un mensaje al chat del canal con la conexión del streamer (la del
- * panel, que se renueva sola). En Kick sale como bot de la aplicación; en
- * Twitch, con la cuenta conectada. Nunca lanza: escribir en el chat es
- * accesorio. Si la conexión es anterior al permiso de escribir, no manda nada
- * (`no_permission`) hasta que se vuelva a conectar desde el panel.
- */
-export async function sendStreamerChat(platform: StreamerPlatform, text: string): Promise<ChatSendResult> {
-  const content = text.trim().slice(0, 500);
-  if (!content) return "failed";
-  try {
-    const row = await getRow(platform);
-    if (!row) return "not_connected";
-    if (!hasChatScope(row)) return "no_permission";
-    const token = await getStreamerToken(row);
-
-    const response =
-      platform === "kick"
-        ? await fetch(`${KICK_API}/chat`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-            // «bot»: va siempre al canal de quien dio el permiso.
-            body: JSON.stringify({ content, type: "bot" }),
-            signal: AbortSignal.timeout(8000),
-          })
-        : await fetch(`${HELIX}/chat/messages`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Client-Id": requireEnv("TWITCH_CLIENT_ID"),
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              broadcaster_id: row.platform_user_id,
-              sender_id: row.platform_user_id,
-              message: content,
-            }),
-            signal: AbortSignal.timeout(8000),
-          });
-
-    if (!response.ok) {
-      console.error(`[CHAT] ${platform}: el mensaje no se envió (${response.status})`);
-      return "failed";
-    }
-    if (platform === "twitch") {
-      // Twitch responde 200 aunque descarte el mensaje (p. ej. por repetido).
-      const body = await response.json().catch(() => null);
-      const sent = body?.data?.[0];
-      if (sent && sent.is_sent === false) {
-        console.warn(`[CHAT] twitch descartó el mensaje: ${sent.drop_reason?.code ?? "sin motivo"}`);
-        return "failed";
-      }
-    }
-    return "sent";
-  } catch (error) {
-    console.error(`[CHAT] ${platform}: error al enviar al chat:`, errorText(error));
-    return "failed";
-  }
-}
-
-/** ¿Se puede escribir en el chat de esa plataforma? (conectada y con el permiso). */
-export async function canSendStreamerChat(platform: StreamerPlatform): Promise<boolean> {
-  try {
-    return hasChatScope(await getRow(platform));
-  } catch {
-    return false;
-  }
 }
 
 // ───────────────────────── lectura y refresco ─────────────────────────
@@ -598,8 +517,6 @@ export type ConnectionStatus = {
   connected_at: number | null;
   token_expires_at: number | null;
   scopes: string | null;
-  /** ¿Tiene el permiso para que el bot escriba en el chat? Si no, hay que volver a conectar. */
-  can_chat: boolean;
   subscriptions: SubscriptionStatus[];
   subscriptions_checked_at: number | null;
   last_error: string | null;
@@ -623,7 +540,6 @@ export async function listConnectionStatus(): Promise<ConnectionStatus[]> {
         connected_at: row?.connected_at ?? null,
         token_expires_at: row?.expires_at ?? null,
         scopes: row?.scopes ?? null,
-        can_chat: hasChatScope(row),
         subscriptions: row?.subscriptions ?? [],
         subscriptions_checked_at: row?.subscriptions_checked_at ?? null,
         last_error: row?.last_error ?? null,

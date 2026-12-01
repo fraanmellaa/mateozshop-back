@@ -1,69 +1,85 @@
-import { classicLetter } from "@/app/utils/classicPredictions/schema";
-import type { RainKind } from "@/app/utils/economy/schema";
+import { isMissingFunction } from "@/app/utils/products/currency";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-import { announceInChat } from "./bot";
+import { type ChatPlatform, announceInChat } from "./bot";
+import { type Notice, rainText } from "./eventTexts";
+
+export { fmtInt, fmtNum } from "./format";
 
 /**
- * Avisos del bot para todo el chat: lluvias y cierre o resultado de las
- * predicciones. Textos cortos y sin enlaces (en Twitch no se ponen). Los
- * textos se montan con funciones puras (`…Text`) para poder probarlos.
+ * Avisos del bot para todo el chat: lo que pasa con las predicciones y las
+ * lluvias. Los textos están en `eventTexts` (funciones puras); aquí se decide
+ * cuándo salen. Nada de esto lanza: avisar en el chat es accesorio.
  */
 
-/** 12350 → «12.350». */
-export const fmtInt = (value: number) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 287.5 → «287,5»; 1250 → «1.250». Dos decimales como mucho. */
-export function fmtNum(value: number): string {
-  const [whole, decimals] = (Math.round(value * 100) / 100).toFixed(2).split(".");
-  const trimmed = decimals.replace(/0+$/, "");
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (trimmed ? `,${trimmed}` : "");
+// ───────────── un estado, un aviso ─────────────
+
+// Sin la migración 0053 se recuerda en memoria (vale mientras viva el servidor).
+const claimed = new Set<string>();
+
+/**
+ * true la primera vez que se pide esa clave (`tipo:id:estado`) y false las
+ * siguientes: un mismo estado de una predicción se avisa una sola vez, lo
+ * dispare quien lo dispare.
+ */
+export async function claimNotice(key: string): Promise<boolean> {
+  try {
+    const { data, error } = await getSupabaseAdmin().rpc("chat_bot_aviso_claim", { p_clave: key });
+    if (!error) return data === true;
+    if (!isMissingFunction(error, "chat_bot_aviso_claim")) {
+      console.error("[CHAT] no se pudo apuntar el aviso:", error.message);
+    }
+  } catch (error) {
+    console.error("[CHAT] no se pudo apuntar el aviso:", error);
+  }
+  if (claimed.has(key)) return false;
+  if (claimed.size > 5000) claimed.clear();
+  claimed.add(key);
+  return true;
 }
 
-const people = (count: number) => (count === 1 ? "1 persona" : `${fmtInt(count)} personas`);
+/** Dice en el chat el aviso de una predicción (el texto puede cambiar según la plataforma). */
+export async function announceNotice(noticeFor: (platform: ChatPlatform) => Notice): Promise<void> {
+  try {
+    await announceInChat((platform) => noticeFor(platform).texto);
+  } catch (error) {
+    console.error("[CHAT] no se pudo avisar en el chat:", error);
+  }
+}
 
 // ───────────── lluvias ─────────────
 
-const RAIN_NAMES: Record<RainKind, string> = { lluvia: "Lluvia", bigwin: "Big win", maxwin: "Max win" };
+const RAIN_GAP_SECONDS = 30;
 
-export function streamPointsText(result: { kind: RainKind; points: number; recipients: number }): string {
-  return `${RAIN_NAMES[result.kind]}: ${fmtInt(result.points)} puntos para ${people(result.recipients)} del chat`;
+async function rainClaim(points: number): Promise<{ send: number; wait: number } | null> {
+  const { data, error } = await getSupabaseAdmin().rpc("chat_bot_rain", { p_points: points, p_gap: RAIN_GAP_SECONDS });
+  if (error) {
+    if (!isMissingFunction(error, "chat_bot_rain")) console.error("[CHAT] no se pudo apuntar la lluvia:", error.message);
+    return null;
+  }
+  const row = data as { send?: unknown; wait?: unknown } | null;
+  return { send: Number(row?.send) || 0, wait: Number(row?.wait) || 0 };
 }
 
-/** El mismo aviso tanto si se lanza con `!lluvia 50` como desde el Stream Deck. */
-export function announceStreamPoints(result: { kind: RainKind; points: number; recipients: number }) {
-  return announceInChat(streamPointsText(result));
-}
-
-// ───────────── predicciones Classic (se juegan puntos) ─────────────
-
-export const classicLockedText = (total: number) => `Apuestas cerradas: ${fmtInt(total)} pts`;
-
-export function classicResolvedText(result: {
-  winnerIndex: number | null;
-  winners: number;
-  total: number;
-  refunded: boolean;
-  cancelled: boolean;
-}): string {
-  if (result.cancelled || result.winnerIndex === null) return classicCancelledText();
-  const letter = classicLetter(result.winnerIndex);
-  if (result.refunded) return `Gana la ${letter}: nadie acertó, se devuelven los puntos`;
-  return `Gana la ${letter}: ${people(result.winners)} ${result.winners === 1 ? "se lleva" : "se reparten"} ${fmtInt(result.total)} pts`;
-}
-
-export const classicCancelledText = () => "Apuesta anulada: se devuelven los puntos";
-
-// ───────────── «¿cuánto paga?» (gratis, gana quien más se acerca) ─────────────
-
-export const streamClosedText = (votes: number) => `Votación cerrada: ${people(votes)}`;
-
-export function streamResolvedText(result: {
-  unit: string;
-  result: number;
-  winner: { name: string; number: number } | null;
-}): string {
-  const paid = `Ha pagado ${fmtNum(result.result)}${result.unit}`;
-  return result.winner
-    ? `${paid}: gana @${result.winner.name} con ${fmtNum(result.winner.number)}${result.unit}`
-    : `${paid}: nadie participó`;
+/**
+ * Avisa de una lluvia, se lance con `!lluvia`, desde el Stream Deck o desde el
+ * panel. Como mucho un aviso cada 30 segundos: si llegan varias seguidas, las
+ * que caen dentro de ese rato se suman y salen en un solo mensaje cuando se
+ * cumple. Pensada para ejecutarse en segundo plano (`after`): puede esperar.
+ */
+export async function announceStreamPoints(result: { points: number }): Promise<void> {
+  try {
+    let turn = await rainClaim(result.points);
+    // Sin la migración 0053 no hay con qué agrupar: se avisa de cada una.
+    if (!turn) return void (await announceInChat(rainText(result.points)));
+    if (turn.send === 0 && turn.wait > 0) {
+      await sleep(Math.min(turn.wait, RAIN_GAP_SECONDS) * 1000 + 300);
+      turn = await rainClaim(0);
+    }
+    if (turn && turn.send > 0) await announceInChat(rainText(turn.send));
+  } catch (error) {
+    console.error("[CHAT] no se pudo avisar de la lluvia:", error);
+  }
 }

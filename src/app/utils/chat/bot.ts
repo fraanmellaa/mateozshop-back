@@ -1,16 +1,21 @@
-import { type ChatSendResult, canSendStreamerChat, sendStreamerChat } from "@/app/utils/live/connections";
 import { isMissingFunction, isMissingTable } from "@/app/utils/products/currency";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
+import { isBotConnected } from "./botAccount";
+import { type ChatSendResult, enviarChat } from "./send";
+
 /**
- * El bot del chat. El back contesta en Kick y en Twitch con la conexión del
- * streamer (panel → Conexiones). Para no llenar el chat, las respuestas no se
+ * El bot del chat. El back contesta en Kick y en Twitch con la cuenta del bot
+ * (Ajustes → «Bot del chat»). Para no llenar el chat, las respuestas no se
  * mandan una a una: se apuntan en `chat_outbox` (migración 0050) y salen
  * juntas, como mucho un mensaje cada 5 segundos por plataforma:
  *     «@ana 500 a la A · @pepe 1.000 a la C»
  *
- * Todo aquí es accesorio y nunca lanza: si falta la migración, el permiso de
- * escribir o la conexión, los comandos funcionan igual y el bot no dice nada.
+ * Los avisos para todo el chat (predicciones, lluvias) van aparte, cada uno en
+ * su mensaje (`announceInChat`).
+ *
+ * Todo aquí es accesorio y nunca lanza: si falta la migración o la cuenta del
+ * bot no está conectada, los comandos funcionan igual y el bot no dice nada.
  */
 
 export type ChatPlatform = "kick" | "twitch";
@@ -34,7 +39,7 @@ let outboxMissingUntil = 0;
 async function canSend(platform: ChatPlatform): Promise<boolean> {
   const hit = canSendCache.get(platform);
   if (hit && Date.now() < hit.expiresAt) return hit.value;
-  const value = await canSendStreamerChat(platform);
+  const value = await isBotConnected(platform);
   canSendCache.set(platform, { value, expiresAt: Date.now() + CAN_SEND_TTL_MS });
   return value;
 }
@@ -106,7 +111,7 @@ export async function flushChat(platform: ChatPlatform): Promise<ChatSendResult 
     let result: ChatSendResult = "sent";
     // Como mucho tres mensajes seguidos: lo que no quepa se pierde antes que inundar el chat.
     for (const message of groupChatTexts(claimed.texts).slice(0, 3)) {
-      const sent = await sendStreamerChat(platform, message);
+      const sent = await enviarChat(platform, message);
       if (sent !== "sent") result = sent;
     }
     return result;
@@ -143,15 +148,13 @@ export async function replyInChat(platform: ChatPlatform, text: string): Promise
 }
 
 /**
- * Aviso para todo el chat (cierre o resultado de una predicción, lluvia): va a
- * las plataformas donde el bot puede escribir. Con una función se puede cambiar
- * el texto según la plataforma (en Twitch no se ponen enlaces).
+ * Aviso para todo el chat (una predicción que se abre, se cierra o se resuelve;
+ * una lluvia): un mensaje propio en cada plataforma que esté en directo. Con
+ * una función el texto cambia según la plataforma (en Twitch no se ponen
+ * enlaces). Nunca lanza.
  */
 export async function announceInChat(text: string | ((platform: ChatPlatform) => string)): Promise<void> {
   await Promise.all(
-    CHAT_PLATFORMS.map(async (platform) => {
-      const message = typeof text === "function" ? text(platform) : text;
-      if (await queueChatText(platform, message)) await flushChat(platform);
-    })
+    CHAT_PLATFORMS.map((platform) => enviarChat(platform, typeof text === "function" ? text(platform) : text))
   );
 }
