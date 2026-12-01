@@ -15,6 +15,7 @@ import {
   isMissingAuctionRulesColumn,
   isMissingColumn,
 } from "@/app/utils/products/currency";
+import { isProductImage } from "@/app/utils/products/image";
 
 export async function GET() {
   if (!(await requireAdmin())) return adminUnauthorized();
@@ -31,7 +32,7 @@ export async function GET() {
 const createSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().min(1).max(2000),
-  image: z.string().trim().url().max(2000),
+  image: z.string().trim().refine(isProductImage),
   price: z.coerce.number().int().min(1).max(2_000_000_000),
   stock: z.coerce.number().int().min(1).max(100_000),
   value_eur: z

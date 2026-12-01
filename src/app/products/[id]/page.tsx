@@ -2,6 +2,7 @@ import { getProductById } from "@/app/utils/products";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { requireAdminPage } from "@/app/utils/auth";
+import { panelImageSrc } from "@/app/utils/products/image";
 
 export default async function ProductDetailPage({
   params,
@@ -27,7 +28,7 @@ export default async function ProductDetailPage({
         <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-6 text-white">
           <div className="flex items-center gap-4">
             <Image
-              src={product.image}
+              src={panelImageSrc(product.image)}
               alt={product.name}
               width={80}
               height={80}

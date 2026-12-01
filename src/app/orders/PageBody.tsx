@@ -38,6 +38,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 import ReviewOrderModal from "./ReviewOrderModal";
 import { resendOrderCode, updateOrderStatus } from "../utils/orders/actions";
+import { panelImageSrc } from "@/app/utils/products/image";
 
 type View = "all" | "review" | "deliveries";
 
@@ -132,7 +133,7 @@ export default function PageBody({ allOrders }: { allOrders: DecoratedOrder[] })
         return (
           <div className="flex items-center space-x-3">
             <Image
-              src={productImage}
+              src={panelImageSrc(productImage)}
               alt={productName}
               width={40}
               height={40}

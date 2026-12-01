@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PRODUCT_CATEGORIES } from "@/app/utils/products/categories";
 import { PRODUCT_CURRENCIES } from "@/app/utils/products/currency";
+import { PRODUCT_IMAGE_HELP, PRODUCT_IMAGE_PATTERN } from "@/app/utils/products/image";
 import type { ProductRow } from "@/app/utils/products";
 import { fromDateTimeLocal, toDateTimeLocal } from "@/app/utils/datetime";
 
@@ -187,12 +188,16 @@ export default function EditProductModal({
           </div>
 
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Imagen URL</Label>
+            <Label className="text-right">Imagen</Label>
             <Input
-              type="url"
+              type="text"
+              inputMode="url"
               className="col-span-3"
               value={formData.image}
               onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+              pattern={PRODUCT_IMAGE_PATTERN}
+              title={PRODUCT_IMAGE_HELP}
+              placeholder="https://… o /slots/nombre.jpg"
               required
             />
           </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { adminUnauthorized, requireAdmin } from "@/app/utils/auth";
+import { purgePastAuctionsCache } from "@/app/utils/frontendCache";
 import { releaseAuctionHold } from "@/app/utils/points";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -22,6 +23,7 @@ import {
   isMissingAuctionRulesColumn,
   isMissingColumn,
 } from "@/app/utils/products/currency";
+import { isProductImage } from "@/app/utils/products/image";
 
 /**
  * Cierra la subasta a nuevas pujas (place_bid solo admite `waiting` e
@@ -88,7 +90,7 @@ export async function GET(
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().min(1).max(2000).optional(),
-  image: z.string().trim().url().max(2000).optional(),
+  image: z.string().trim().refine(isProductImage).optional(),
   price: z.coerce.number().int().min(1).max(2_000_000_000).optional(),
   stock: z.coerce.number().int().min(0).max(100_000).optional(),
   value_eur: z
@@ -198,6 +200,9 @@ export async function PUT(
     const product = await updateProduct(id, updateData);
     if (!product) return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
 
+    // La web guarda una hora la lista de premios finalizados: sin avisarla, un
+    // premio al que se repone stock saldría a la vez en puja y en finalizados.
+    await purgePastAuctionsCache().catch(() => null);
     return NextResponse.json(product);
   } catch (error) {
     if (isMissingCategoryColumn(error)) {
@@ -242,6 +247,8 @@ export async function DELETE(
       await unfreezeAuction(id);
       throw deleteError;
     }
+    // Un premio borrado no debe seguir saliendo en «finalizados» de la web.
+    await purgePastAuctionsCache().catch(() => null);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting product:", error);

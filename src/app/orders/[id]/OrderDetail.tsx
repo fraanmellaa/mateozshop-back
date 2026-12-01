@@ -24,6 +24,7 @@ import {
   updateOrderStatus,
 } from "@/app/utils/orders/actions";
 import { toast } from "sonner";
+import { panelImageSrc } from "@/app/utils/products/image";
 
 interface OrderDetailProps {
   order: OrderDetailType;
@@ -307,7 +308,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
 
         <div className="flex items-start gap-6">
           <Image
-            src={currentOrder.product.image}
+            src={panelImageSrc(currentOrder.product.image)}
             alt={currentOrder.product.name}
             width={120}
             height={120}
