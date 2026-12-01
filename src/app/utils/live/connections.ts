@@ -42,7 +42,9 @@ const KICK_EVENTS = ["chat.message.sent", "livestream.status.updated"] as const;
 // Twitch: leer el chat como el propio canal. Con el token de aplicación, EventSub
 // por webhook exige además user:bot (de quien chatea) y channel:bot (del canal).
 // channel:bot también deja que la cuenta del bot escriba en el canal.
-const TWITCH_SCOPES = "user:read:chat user:bot channel:bot";
+// moderator:read:chatters: leer quién está conectado al chat (puntos por minuto sin escribir).
+const TWITCH_CHATTERS_SCOPE = "moderator:read:chatters";
+const TWITCH_SCOPES = `user:read:chat user:bot channel:bot ${TWITCH_CHATTERS_SCOPE}`;
 const TWITCH_CHAT_EVENT = "channel.chat.message";
 const TWITCH_LIVE_EVENTS = ["stream.online", "stream.offline"] as const;
 
@@ -254,6 +256,53 @@ export async function completeStreamerConnection(platform: StreamerPlatform, cod
   if (error) throw error;
 
   await subscribePlatform(platform);
+}
+
+// ───────────────────────── conectados al chat de Twitch ─────────────────────────
+
+const CHATTERS_MAX_PAGES = 10;
+
+/**
+ * Ids de Twitch de quienes están conectados ahora al chat del canal (API «Get
+ * Chatters», con la conexión del canal). null si no se puede saber: canal sin
+ * conectar, conexión anterior a este permiso (hay que volver a conectarla) o
+ * fallo de Twitch. Nunca lanza.
+ */
+export async function fetchTwitchChatterIds(): Promise<string[] | null> {
+  try {
+    const row = await getRow("twitch");
+    if (!row || !(row.scopes ?? "").split(/[\s,]+/).includes(TWITCH_CHATTERS_SCOPE)) return null;
+    const token = await getStreamerToken(row);
+
+    const ids: string[] = [];
+    let cursor = "";
+    for (let page = 0; page < CHATTERS_MAX_PAGES; page++) {
+      const params = new URLSearchParams({
+        broadcaster_id: row.platform_user_id,
+        moderator_id: row.platform_user_id,
+        first: "1000",
+      });
+      if (cursor) params.set("after", cursor);
+      const res = await fetch(`${HELIX}/chat/chatters?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, "Client-Id": requireEnv("TWITCH_CLIENT_ID") },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        console.error(`[PRESENCE] Twitch no dio la lista de conectados (${res.status})`);
+        return null;
+      }
+      const body = await res.json();
+      for (const chatter of Array.isArray(body?.data) ? body.data : []) {
+        if (typeof chatter?.user_id === "string") ids.push(chatter.user_id);
+      }
+      cursor = typeof body?.pagination?.cursor === "string" ? body.pagination.cursor : "";
+      if (!cursor) break;
+    }
+    return ids;
+  } catch (error) {
+    console.error("[PRESENCE] error al leer los conectados de Twitch:", errorText(error));
+    return null;
+  }
 }
 
 // ───────────────────────── lectura y refresco ─────────────────────────

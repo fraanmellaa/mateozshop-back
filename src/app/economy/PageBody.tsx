@@ -280,10 +280,10 @@ export default function PageBody({
       <form onSubmit={handleSubmit} className="space-y-6">
         {section(
           "Puntos por ver el directo",
-          "Se pagan cada minuto a quien haya escrito en el chat dentro de la ventana, en Kick o Twitch (una sola vez por usuario).",
+          "Un mensaje en el chat activa los puntos del directo. Después se pagan cada minuto mientras se detecte que sigue en él: con la extensión, en la lista de conectados de Twitch o con un mensaje cada hora (una sola vez por usuario y minuto).",
           <>
             {num("watch.pointsPerMinute", "Puntos por minuto")}
-            {num("watch.chatWindowMinutes", "Ventana de chat (min)")}
+            {num("watch.chatWindowMinutes", "Ventana de chat (min) · solo sin la migración 0054")}
             {num("minutes.streak", "Minutos para sumar racha", "Minutos vistos en un día de directo.")}
             {num("minutes.dailyBox", "Minutos para la caja diaria")}
           </>
@@ -355,10 +355,10 @@ export default function PageBody({
 
         {section(
           "Puntos en directo",
-          "MateoZ o un moderador reparten la cantidad que quieran con «!lluvia 50» en el chat o con un botón del Stream Deck, las veces que quieran. Los cobra quien escribió en el chat en los minutos anteriores. El tope es por día (hora de Andorra): la suma de lo repartido no lo supera, así que nadie cobra más que eso en un día. Tope 0 = desactivado.",
+          "MateoZ o un moderador reparten la cantidad que quieran con «!lluvia 50» en el chat o con un botón del Stream Deck, las veces que quieran. Los cobra quien está sumando puntos en ese momento (ha escrito en el chat de este directo y sigue en él). El tope es por día (hora de Andorra): la suma de lo repartido no lo supera, así que nadie cobra más que eso en un día. Tope 0 = desactivado.",
           <>
             {num("streamPoints.dailyCap", "Tope diario por persona")}
-            {num("streamPoints.windowMinutes", "Minutos anteriores de chat")}
+            {num("streamPoints.windowMinutes", "Minutos anteriores de chat · solo sin la migración 0054")}
           </>
         )}
 

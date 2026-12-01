@@ -41,6 +41,12 @@ export const STREAM_POINTS_MAX = 100_000;
  * una lluvia). Solo decide la animación del overlay y el motivo con el que se
  * apuntan los puntos; el tope diario es el mismo para todos.
  */
+/**
+ * Minutos que vale un mensaje en el chat para seguir cobrando sin la extensión
+ * (el mismo valor que lleva la función SQL `watch_present_users`, migración 0054).
+ */
+export const PRESENCE_MESSAGE_MINUTES = 60;
+
 export const STREAM_BIGWIN_FROM = 200;
 export const STREAM_MAXWIN_FROM = 1000;
 

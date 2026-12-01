@@ -4,6 +4,7 @@ import { getShopSettings } from "@/app/utils/shop/settings";
 
 import { rpc } from "./db";
 import { isResetBlocking } from "./monthly";
+import { refreshTwitchChatters } from "./presence";
 import { getEconomySettings } from "./settings";
 
 export type TickResult =
@@ -37,6 +38,10 @@ export async function runEconomyTick(): Promise<TickResult> {
   if (!state.live || !state.confirmed) return { status: "not_live" };
 
   if (await isResetBlocking()) return { status: "reset_pending" };
+
+  // Twitch sin extensión: cobra quien sigue conectado al chat. La lista se lee
+  // justo antes de pagar el minuto (no lanza; sin ella vale un mensaje por hora).
+  if (state.twitch) await refreshTwitchChatters();
 
   const s = await getEconomySettings();
   const base = {

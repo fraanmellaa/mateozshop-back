@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { rpc } from "./db";
+import { getPresenceStatus } from "./presence";
 import { streakDayPoints, streakWeeklyBonus, type DailyTier } from "./schema";
 import { getEconomySettings } from "./settings";
 import { adMonth } from "./time";
@@ -46,7 +47,12 @@ export type UserEconomy = {
     basePerMinute: number;
     /** Bonus en vigor: solo el del leaderboard del mes anterior (la racha ya no da porcentaje). */
     multiplierPct: number;
+    /** Está cobrando el minuto ahora mismo (nombre de antes: lo siguen leyendo la web y la extensión). */
     chatActive: boolean;
+    /** Ha escrito al menos un mensaje en el chat de este directo: sus puntos están activados. */
+    activated: boolean;
+    /** Hasta cuándo le vale su último mensaje si no tiene otra vía (segundos Unix). */
+    messageUntil: number | null;
     lastChatAt: number | null;
     live: { kick: boolean; twitch: boolean };
   };
@@ -152,8 +158,12 @@ export async function getUserEconomy(userId: number): Promise<UserEconomy> {
   const bonusRow = bonusRes.data?.[0];
   const monthPct = bonusRow && bonusRow.month === month ? Number(bonusRow.multiplier_pct) : 0;
 
-  const chatActive =
+  // Regla nueva (migración 0054): un mensaje activa y se cobra mientras se le
+  // detecte en el directo. Sin la migración, la de antes: haber escrito hace poco.
+  const presence = await getPresenceStatus(userId);
+  const legacyActive =
     lastChatAt !== null && lastChatAt >= nowSec - settings.watch.chatWindowMinutes * 60;
+  const chatActive = presence ? presence.earning : legacyActive;
 
   return {
     streak: {
@@ -179,6 +189,8 @@ export async function getUserEconomy(userId: number): Promise<UserEconomy> {
       basePerMinute: settings.watch.pointsPerMinute,
       multiplierPct: monthPct,
       chatActive,
+      activated: presence ? presence.active : legacyActive,
+      messageUntil: presence ? presence.until : null,
       lastChatAt,
       live: { kick: open.has("kick"), twitch: open.has("twitch") },
     },

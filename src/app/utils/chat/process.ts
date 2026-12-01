@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { registerChatPresence } from "@/app/utils/economy/presence";
 import { updatePlatformUsername } from "@/app/utils/users";
 
 import { type ChatCommand, isChatCommand, parseChatCommand } from "./commands";
@@ -85,7 +86,9 @@ export type ChatOutcome = {
 /**
  * Procesa un mensaje de chat ya verificado y deduplicado: mapea al usuario
  * vinculado (los no vinculados y los baneados se ignoran), actualiza el nombre
- * guardado si cambió y registra la actividad aplicando el anti-farmeo.
+ * guardado si cambió, apunta que está en el directo (un mensaje activa los
+ * puntos por minuto: ver `economy/presence`) y registra la actividad aplicando
+ * el anti-farmeo.
  * Los comandos (`!lluvia`, `!bet`, `!paga`, `!puntos`) se devuelven sin
  * ejecutar: lo hace quien llama, en segundo plano, con `runChatCommand`. Quien
  * los manda no tiene por qué estar vinculado (un moderador puede lanzar una
@@ -116,6 +119,10 @@ export async function processChatMessage(message: ChatMessage): Promise<ChatOutc
 
   // Los comandos no cuentan como actividad.
   if (command || isChatCommand(message.text)) return { linked: true, counted: false, command, context };
+
+  // Con directo, el primer mensaje activa los puntos de ese directo; los
+  // siguientes renuevan la hora que vale un mensaje sin la extensión.
+  await registerChatPresence(user.id, message.platform);
 
   const rules = await getAntiFarmSettings();
   const { data, error } = await getSupabaseAdmin().rpc("chat_register_message", {
