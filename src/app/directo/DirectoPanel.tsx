@@ -428,7 +428,11 @@ function BonusForm({ act, busy, defaultPrize }: { act: Act; busy: boolean; defau
 
 function BonusResultForm({ id, act, busy }: { id: number; act: Act; busy: boolean }) {
   const [text, setText] = useState("");
-  const [preview, setPreview] = useState<{ euros: number; ganador: { nombre: string; numero: number } | null } | null>(null);
+  const [preview, setPreview] = useState<{
+    euros: number;
+    ganador: { nombre: string; numero: number } | null;
+    empate: string[] | null;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const euros = parseNumber(text);
 
@@ -439,7 +443,7 @@ function BonusResultForm({ id, act, busy }: { id: number; act: Act; busy: boolea
       const response = await fetch(`/api/directo/vista-previa?id=${id}&euros=${euros}`);
       const data = await response.json();
       if (!response.ok || !data?.success) throw new Error(data?.error ?? "Error");
-      setPreview({ euros, ganador: data.ganador ?? null });
+      setPreview({ euros, ganador: data.ganador ?? null, empate: Array.isArray(data.empate) ? data.empate : null });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se ha podido calcular");
     } finally {
@@ -452,9 +456,11 @@ function BonusResultForm({ id, act, busy }: { id: number; act: Act; busy: boolea
       <div className="rounded-xl border border-[#243045] bg-[#0b1019] p-4">
         <p className="text-sm text-[#8a94a8]">Ha pagado {fmtEur(preview.euros)} €</p>
         <p className="mt-1 text-lg font-extrabold">
-          {preview.ganador
-            ? `Gana ${preview.ganador.nombre} con ${fmtEur(preview.ganador.numero)} €`
-            : "No ha votado nadie: no habrá ganador"}
+          {preview.empate
+            ? `Empate entre ${preview.empate.join(", ")}: el ganador se sortea al confirmar`
+            : preview.ganador
+              ? `Gana ${preview.ganador.nombre} con ${fmtEur(preview.ganador.numero)} €`
+              : "No ha votado nadie: no habrá ganador"}
         </p>
         <div className="mt-3 flex gap-2">
           <Btn

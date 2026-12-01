@@ -62,6 +62,20 @@ export function bonusNotice(p: StreamOverlayPrediction, platform: ChatPlatform, 
   const paid = `El bono ha pagado ${fmtNum(result)}${unit}${times}.`;
   if (!p.winner) return { estado: "resultado", texto: `💰 ${paid} Nadie había votado.` };
   const exact = Math.abs(p.winner.number - result) < 0.005 ? " ¡CLAVADO! 🎯" : "";
+  // Empate a la misma distancia: el ganador salió por sorteo en el servidor.
+  if (p.tied && p.tied.length > 1) {
+    // Mismo número para todos: se dice una vez; si no (uno por arriba y otro por
+    // abajo), cada uno con el suyo.
+    const same = p.tied.every((vote) => vote.number === p.tied![0].number);
+    const names = p.tied.map((vote) => `@${chatName(vote.name)}${same ? "" : ` (${fmtNum(vote.number)}${unit})`}`);
+    const list = `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+    return {
+      estado: "resultado",
+      texto:
+        `🎲 ¡EMPATE! ${paid} Empate entre ${list}${same ? ` con ${fmtNum(p.winner.number)}${unit}` : ""}${exact}:` +
+        ` gana @${chatName(p.winner.name)} por sorteo y se lleva ${fmtInt(p.winnerPoints)} pts.`,
+    };
+  }
   return {
     estado: "resultado",
     texto:

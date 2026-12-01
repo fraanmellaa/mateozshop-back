@@ -11,6 +11,9 @@ import {
 } from "@/app/utils/streamPredictions";
 import { adminActionSchema } from "@/app/utils/streamPredictions/schema";
 
+// Con empate, el aviso (Discord y chat) espera a que pare la ruleta del overlay.
+export const maxDuration = 30;
+
 type Params = { params: Promise<{ id: string }> };
 
 // Acciones sobre una predicción del directo: cerrar la votación, poner el

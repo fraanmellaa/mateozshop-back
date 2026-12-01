@@ -109,8 +109,20 @@ describe("bonusOverlay", () => {
       ganador: { nombre: "luciagg", numero: 290 },
       cercanos: [{ nombre: "luciagg", numero: 290 }, { nombre: "moromoro", numero: 280 }],
       slot: { nombre: "Gates of Olympus", proveedor: "Pragmatic Play", imagen: "", apuesta: 2 },
+      empate: null,
     });
     expect(bonusOverlay(null)).toEqual({ estado: "nada" });
+  });
+
+  it("con empate pasa la lista de empatados y quién ganó el sorteo", () => {
+    const tied = [
+      { name: "luciagg", number: 280, origin: "twitch", avatar: null, winner: false },
+      { name: "eldani_09", number: 320, origin: "kick", avatar: "https://cdn.x/a.png", winner: true },
+    ];
+    expect(bonusOverlay({ ...bonus, tied } as never).empate).toEqual([
+      { nombre: "luciagg", numero: 280, origen: "twitch", avatar: null, gana: false },
+      { nombre: "eldani_09", numero: 320, origen: "kick", avatar: "https://cdn.x/a.png", gana: true },
+    ]);
   });
 
   it("abierta con tiempo para votar: dice cuándo termina", () => {

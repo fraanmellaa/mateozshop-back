@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
       {
         success: true,
         ganador: winner ? { nombre: winner.name, origen: winner.origin, numero: winner.number } : null,
+        // Empate a la misma distancia: el ganador se sortea al confirmar.
+        empate: winner?.tied ?? null,
       },
       { headers: noStore }
     );

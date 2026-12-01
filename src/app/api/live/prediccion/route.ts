@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getClassicOverlayPrediction } from "@/app/utils/classicPredictions";
 import { betOverlay, bonusOverlay, shortCache } from "@/app/utils/overlays";
 import { noStore } from "@/app/utils/streamKeys";
-import { getStreamOverlayPrediction } from "@/app/utils/streamPredictions";
+import { getStreamOverlayPrediction, hideTieWinner } from "@/app/utils/streamPredictions";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // (/api/discord/estado). La web lo enseña mientras hay directo. Solo lee.
 const load = shortCache(async () => {
   const [apuesta, bono] = await Promise.all([getClassicOverlayPrediction(60), getStreamOverlayPrediction(60)]);
-  return { apuesta: betOverlay(apuesta), bono: bonusOverlay(bono) };
+  return { apuesta: betOverlay(apuesta), bono: bonusOverlay(hideTieWinner(bono)) };
 });
 
 export async function GET() {

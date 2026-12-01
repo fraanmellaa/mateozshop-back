@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { getClassicOverlayPrediction } from "@/app/utils/classicPredictions";
 import { botError, botOk, refuseBotRequest } from "@/app/utils/discord/bot";
 import { betOverlay, bonusOverlay, shortCache } from "@/app/utils/overlays";
-import { getStreamOverlayPrediction } from "@/app/utils/streamPredictions";
+import { getStreamOverlayPrediction, hideTieWinner } from "@/app/utils/streamPredictions";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // (con el `id` de cada predicción). Sin ninguna: { "estado": "nada" }.
 const load = shortCache(async () => {
   const [apuesta, bono] = await Promise.all([getClassicOverlayPrediction(60), getStreamOverlayPrediction(60)]);
-  return { apuesta: betOverlay(apuesta), bono: bonusOverlay(bono) };
+  return { apuesta: betOverlay(apuesta), bono: bonusOverlay(hideTieWinner(bono)) };
 });
 
 export async function GET(request: NextRequest) {

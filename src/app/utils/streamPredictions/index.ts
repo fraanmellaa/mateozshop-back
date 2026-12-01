@@ -21,7 +21,7 @@ import {
  * Predicciones del directo: el admin abre una pregunta, los usuarios votan
  * gratis una vez desde la extensión, el admin cierra la votación y luego pone
  * el resultado. Gana una sola persona (quien acierta o quien más se acerca; en
- * empate, quien votó primero) y cobra puntos normales. Toda la lógica vive en
+ * empate: con opciones, quien votó primero; con número, sorteo, migración 0061) y cobra puntos normales. Toda la lógica vive en
  * las funciones SQL `stream_prediction_*` (migraciones 0038, 0049 y 0051).
  *
  * Con tiempo para votar (`closesAt`, migración 0051) la votación se cierra sola:
@@ -293,6 +293,13 @@ export async function getCurrentStreamPrediction(
     myVote: pick(row.myVote),
     result: pick(row.result),
     winner: (row.winner as CurrentStreamPrediction["winner"]) ?? null,
+    // Empate con la ruleta aún girando en el overlay: todavía sin resultado.
+    ...(row.tied === true &&
+    row.status === "resolved" &&
+    typeof row.resolvedAt === "number" &&
+    (Number(row.now) || Math.floor(Date.now() / 1000)) - row.resolvedAt < TIE_REVEAL_SECONDS
+      ? { status: "closed" as const, result: null, winner: null }
+      : {}),
   };
 }
 
@@ -390,6 +397,11 @@ export async function emitBonusEvent(id: number): Promise<void> {
       prediction = current && current.id === id ? current : null;
     }
     if (!prediction) return;
+    // Empate: Discord y el chat esperan a que la ruleta del overlay se pare.
+    if (tieStillSpinning(prediction) && typeof prediction.resolvedAt === "number") {
+      const waitMs = (prediction.resolvedAt + TIE_REVEAL_SECONDS) * 1000 - Date.now();
+      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, TIE_REVEAL_SECONDS * 1000)));
+    }
     const shown = prediction;
     const now = Math.floor(Date.now() / 1000);
     if (!(await claimNotice(`bono:${id}:${bonusNotice(shown, "kick", now).estado}`))) return;
@@ -489,12 +501,15 @@ export async function voteStreamPrediction(
 export async function previewStreamPrediction(
   id: number,
   number: number
-): Promise<{ name: string; origin: BetOrigin; number: number } | null> {
-  const row = await rpc<{ name?: unknown; origin?: unknown; number?: unknown } | null>("stream_prediction_preview", {
+): Promise<{ name: string; origin: BetOrigin; number: number; tied: string[] | null } | null> {
+  const row = await rpc<{ name?: unknown; origin?: unknown; number?: unknown; tied?: unknown } | null>("stream_prediction_preview", {
     p_prediction_id: id,
     p_number: number,
   });
-  return row ? { name: String(row.name ?? ""), origin: toBetOrigin(row.origin), number: Number(row.number) || 0 } : null;
+  if (!row) return null;
+  // Con la 0061: si hay empate, quiénes (el ganador se sortea al dar el resultado).
+  const tied = Array.isArray(row.tied) && row.tied.length > 1 ? row.tied.map(String) : null;
+  return { name: String(row.name ?? ""), origin: toBetOrigin(row.origin), number: Number(row.number) || 0, tied };
 }
 
 // ───────────── overlay de OBS ─────────────
@@ -520,7 +535,39 @@ export type StreamOverlayPrediction = {
   /** Los 5 más cerca del resultado. */
   closest: OverlayVote[];
   slot: PredictionSlot | null;
+  /** Empate a la misma distancia (migración 0061): todos, y quién ganó el sorteo. null sin empate. */
+  tied?: Array<OverlayVote & { avatar: string | null; winner: boolean }> | null;
+  /** Cuándo se dio el resultado (segundos Unix), con la 0061. */
+  resolvedAt?: number | null;
 };
+
+/**
+ * Con empate, el overlay enseña una ruleta (unos 6 s, más lo que tarda en
+ * enterarse) antes del ganador. Durante este tiempo nadie más lo cuenta:
+ * Discord, el chat, la web ni la extensión.
+ */
+export const TIE_REVEAL_SECONDS = 9;
+
+/** ¿Hay que esconder aún el ganador porque la ruleta del empate sigue girando? */
+export function tieStillSpinning(
+  prediction: Pick<StreamOverlayPrediction, "status" | "tied" | "resolvedAt"> | null,
+  now = Math.floor(Date.now() / 1000)
+): boolean {
+  return Boolean(
+    prediction &&
+      prediction.status === "resolved" &&
+      prediction.tied &&
+      prediction.tied.length > 1 &&
+      typeof prediction.resolvedAt === "number" &&
+      now - prediction.resolvedAt < TIE_REVEAL_SECONDS
+  );
+}
+
+/** La misma predicción, como si aún esperara el resultado (mientras gira la ruleta). */
+export function hideTieWinner(prediction: StreamOverlayPrediction | null): StreamOverlayPrediction | null {
+  if (!prediction || !tieStillSpinning(prediction)) return prediction;
+  return { ...prediction, status: "closed", result: null, winner: null, closest: [], tied: null };
+}
 
 /**
  * La predicción de número en marcha o, durante `resultSeconds`, la última
@@ -561,5 +608,17 @@ export async function getStreamOverlayPrediction(resultSeconds = 60, id?: number
     winner: row.winner ? vote(row.winner) : null,
     closest: list(row.closest).map(vote),
     slot: toSlot(row.slot),
+    tied:
+      Array.isArray(row.tied) && row.tied.length > 1
+        ? row.tied.map((raw) => {
+            const value = raw as { avatar?: unknown; winner?: unknown };
+            return {
+              ...vote(raw),
+              avatar: typeof value.avatar === "string" && value.avatar ? value.avatar : null,
+              winner: value.winner === true,
+            };
+          })
+        : null,
+    resolvedAt: toNumber(row.resolvedAt),
   };
 }

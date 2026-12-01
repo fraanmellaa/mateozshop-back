@@ -36,6 +36,18 @@ describe("overlays de OBS", () => {
     expect(html).toMatch(/resultadoVisto\(d\)\) \{ p\.classList\.remove\('ver'\)/);
   });
 
+  it("bono.html enseña la ruleta del empate antes del resultado (?test=empate)", () => {
+    const html = page("bono.html");
+    expect(html).toContain("function ruleta(d, clave)");
+    expect(html).toContain("if (rulGirando) return;");
+    expect(html).toContain("d.empate.length > 1");
+    expect(html).toContain("TEST === 'empate'");
+    // El ganador lo decide el servidor: la ruleta no sortea nada.
+    expect(html).toContain("lista.findIndex(v => v.gana)");
+    // Con &vol=0 no suena.
+    expect(html).toContain("if (!VOL) return;");
+  });
+
   it("rotativo.html enseña premios de la tienda si no hay pujas en marcha", () => {
     const html = page("rotativo.html");
     expect(html).toContain("function pPremio(p)");

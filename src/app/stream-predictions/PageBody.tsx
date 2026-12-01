@@ -193,7 +193,7 @@ export default function PageBody({
     <div className="w-full space-y-6 py-4">
       <p className="text-sm text-muted-foreground">
         Participar es gratis y se vota desde la extensión, una vez por persona. Gana una sola persona:
-        quien acierta o quien más se acerca; si hay empate, quien votó primero. Pasos: abre la
+        quien acierta o quien más se acerca; si hay empate, con opciones gana quien votó primero y con número se sortea. Pasos: abre la
         predicción con el directo encendido, cierra la votación antes de que se vea el resultado y,
         cuando se sepa, pon el resultado.
       </p>

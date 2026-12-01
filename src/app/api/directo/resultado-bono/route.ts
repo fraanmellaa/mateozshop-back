@@ -5,6 +5,8 @@ import { resultadoBonoSchema } from "@/app/utils/panel/schemas";
 import { resolveStreamPrediction, emitBonusEvent } from "@/app/utils/streamPredictions";
 
 export const dynamic = "force-dynamic";
+// Con empate, el aviso (Discord y chat) espera a que pare la ruleta del overlay.
+export const maxDuration = 30;
 
 // Da el resultado del «¿cuánto paga?»: elige al ganador y le paga. Repetirlo
 // no paga dos veces.

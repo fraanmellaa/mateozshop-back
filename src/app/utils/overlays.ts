@@ -7,7 +7,7 @@ import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
  * la última predicción con resultado. El overlay la enseña 5 s y se funde; el
  * margen es para que el sondeo cada 2 s no se la pierda.
  */
-export const OVERLAY_RESULT_SECONDS = 10;
+export const OVERLAY_RESULT_SECONDS = 20;
 
 /**
  * Lo que leen los overlays de OBS (public/overlay/apuestas.html y bono.html) y
@@ -96,6 +96,8 @@ export type BonusOverlay = {
   /** Los 5 más cerca, al resolver. */
   cercanos?: Array<{ nombre: string; numero: number }>;
   slot?: OverlaySlot;
+  /** Empate: todos los empatados (para la ruleta) y quién ganó el sorteo. null sin empate. */
+  empate?: Array<{ nombre: string; numero: number; origen: BetOrigin; avatar: string | null; gana: boolean }> | null;
 };
 
 /** Overlay «¿Cuánto paga el bono?» (predicción del directo de tipo número). */
@@ -121,6 +123,15 @@ export function bonusOverlay(prediction: StreamOverlayPrediction | null): BonusO
     ganador: prediction.winner ? { nombre: prediction.winner.name, numero: prediction.winner.number } : null,
     cercanos: prediction.closest.map((vote) => ({ nombre: vote.name, numero: vote.number })),
     slot: slotOf(prediction.slot),
+    empate: prediction.tied
+      ? prediction.tied.map((vote) => ({
+          nombre: vote.name,
+          numero: vote.number,
+          origen: vote.origin,
+          avatar: vote.avatar,
+          gana: vote.winner,
+        }))
+      : null,
   };
 }
 
