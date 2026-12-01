@@ -270,14 +270,20 @@ export async function deleteGiveaway(id: number) {
       .eq("id", id);
     if (closeError) throw closeError;
 
-    const { data: entries, error: entriesError } = await supabase
-      .from("giveaways_entries")
-      .select("user_id")
-      .eq("giveaway_id", id);
-    if (entriesError) throw entriesError;
+    // Todas las entradas: Supabase corta cada select a 1000 filas y, sin
+    // paginar, los tickets de más allá no se devolvían (y el borrado en cascada
+    // se los llevaba).
+    const entries = await fetchAllRows<{ id: number; user_id: number }>((from, to) =>
+      supabase
+        .from("giveaways_entries")
+        .select("id, user_id")
+        .eq("giveaway_id", id)
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: { id: number; user_id: number }[] | null; error: unknown }>
+    );
 
     const ticketsByUser = new Map<number, number>();
-    for (const entry of entries ?? []) {
+    for (const entry of entries) {
       ticketsByUser.set(entry.user_id, (ticketsByUser.get(entry.user_id) ?? 0) + 1);
     }
 

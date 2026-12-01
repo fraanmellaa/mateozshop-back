@@ -19,6 +19,8 @@ export function createFakeSupabase() {
     let inserted: Row | null = null;
     let single = false;
     let max = Infinity;
+    let offset = 0;
+    let deleting = false;
     const sorts: Array<[string, boolean]> = [];
 
     const run = (): Result => {
@@ -30,6 +32,10 @@ export function createFakeSupabase() {
         return { data: single ? row : [row], error: null };
       }
       const matched = rows.filter((row) => filters.every(([column, value]) => row[column] === value));
+      if (deleting) {
+        tables[table] = rows.filter((row) => !matched.includes(row));
+        return { data: null, error: null };
+      }
       if (patch) matched.forEach((row) => Object.assign(row, patch));
       const sorted = sorts.length
         ? [...matched].sort((a, b) => {
@@ -40,7 +46,8 @@ export function createFakeSupabase() {
             return 0;
           })
         : matched;
-      const out = sorted.slice(0, max);
+      // Como PostgREST: como mucho 1000 filas por select.
+      const out = sorted.slice(offset, offset + Math.min(max, 1000));
       return { data: single ? (out[0] ?? null) : out, error: null };
     };
 
@@ -51,8 +58,10 @@ export function createFakeSupabase() {
       ),
       eq: (column: string, value: unknown) => (filters.push([column, value]), builder),
       limit: (count: number) => ((max = count), builder),
+      range: (from: number, to: number) => ((offset = from), (max = to - from + 1), builder),
       update: (values: Row) => ((patch = values), builder),
       insert: (values: Row) => ((inserted = values), builder),
+      delete: () => ((deleting = true), builder),
       single: () => ((single = true), builder),
       maybeSingle: () => ((single = true), builder),
       then: (resolve: (result: Result) => unknown, reject?: (error: unknown) => unknown) =>
