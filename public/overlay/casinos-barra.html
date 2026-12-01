@@ -6,7 +6,7 @@
   Barra giratoria de casinos y bonos. Fuente de navegador en OBS con proporción 840x200
   (p. ej. 840x200 o 715x170). Se escala sola al ancho de la fuente.
   Casinos de /api/overlay/casinos (los mismos y en el mismo orden que /bonuses para España).
-  Parámetros: ?api=https://panel.mateoz.com (por defecto) · &seg=8 · &demo=1 · &fondo=1
+  Parámetros: ?api=https://panel.mateoz.com (por defecto) · &seg=9 · &demo=1 · &fondo=1
 -->
 <style>
 :root{--t:#e8ecf4;--m:#8a93a6;--gold:#ffb020;--gg:linear-gradient(180deg,#ffe08a,#ffb020 55%,#e7900b)}
@@ -22,8 +22,9 @@ body{font-family:Rubik,sans-serif;color:var(--t)}
   font-size:13px;letter-spacing:1.2px;padding:5px 12px 6px;border-radius:0 0 9px 9px;text-transform:uppercase;white-space:nowrap}
 .dots{position:absolute;bottom:20px;right:26px;display:flex;gap:5px;z-index:3}
 .dots i{width:6px;height:6px;border-radius:50%;background:#ffffff40}.dots i.on{background:var(--gold);width:16px;border-radius:4px}
-.s{position:absolute;inset:0;opacity:0;transform:translateY(10px);transition:opacity .45s ease,transform .45s ease}
+.s{position:absolute;inset:0;opacity:0;transform:translateY(6px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
 .s.on{opacity:1;transform:none}
+.s.off{transform:translateY(-4px)}
 /* Alturas fijas: el logo, el bono y "Consíguelo" salen siempre en el mismo sitio */
 .z{position:absolute;display:flex;align-items:center}
 .zl{left:22px;width:230px;top:46px;height:118px;justify-content:center}
@@ -80,7 +81,9 @@ async function cargar() {
   if (Q.get('demo')) return demo();
   try {
     const j = await (await fetch(API + '/api/overlay/casinos', { cache: 'no-store' })).json();
-    if (j.ok) { await Promise.all(j.casinos.map(c => recortar(c.logo))); casinos = j.casinos; }
+    if (j.ok) { await Promise.all(j.casinos.map(c => recortar(c.logo)));
+      await Promise.all(j.casinos.filter(c => c.logo).map(c => tamLogo(logos.get(c.logo) || c.logo)));
+      casinos = j.casinos; }
   } catch (e) { /* sin red: se queda con lo último */ }
 }
 function demo() {
@@ -96,11 +99,15 @@ function demo() {
 }
 
 // Logos con la misma presencia: los alargados más anchos, los cuadrados más altos.
+const tams = new Map();
 function tamLogo(url) {
-  return new Promise(r => { const im = new Image(); im.onload = () => {
+  if (tams.has(url)) return tams.get(url);
+  const t = new Promise(r => { const im = new Image(); im.onload = () => {
     const ar = im.naturalWidth / im.naturalHeight; let h = Math.sqrt(14000 / ar), w = h * ar;
     if (w > 220) { w = 220; h = w / ar; } if (h > 92) { h = 92; w = h * ar; }
     r(`width:${Math.round(w)}px;height:${Math.round(h)}px`); }; im.onerror = () => r('height:70px'); im.src = url; });
+  tams.set(url, t);
+  return t;
 }
 async function pantalla(c, k) {
   const el = document.createElement('div');
@@ -119,16 +126,21 @@ function encajar(el) {
 let i = -1, actual = null;
 async function siguiente() {
   if (!casinos.length) return;
-  i = Math.floor(Date.now() / SEG) % casinos.length;   // por reloj, sincronizado con el rotativo
+  const k = Math.floor(Date.now() / SEG) % casinos.length;
+  // Con un solo casino no se vuelve a pintar lo mismo (parpadearía).
+  if (actual && k === i && casinos.length === 1) return;
+  i = k;   // por reloj, sincronizado con el rotativo
   const el = await pantalla(casinos[i], i);
   stage.appendChild(el); encajar(el);
   // Etiqueta: TOP 1-3 como en la web; el resto, "Bono de bienvenida".
   document.getElementById('tag').textContent = i < 3 ? `Top ${i + 1} · Bono de bienvenida` : 'Bono de bienvenida';
   document.getElementById('dots').innerHTML = casinos.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
   const b = document.getElementById('barra');
-  b.style.transition = 'none'; b.style.width = '0';
-  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('on'); b.style.transition = `width ${SEG}ms linear`; b.style.width = '100%'; }));
-  if (actual) { const v = actual; v.classList.remove('on'); setTimeout(() => v.remove(), 500); }
+  // La barra va con el reloj: si el overlay se abre a mitad de un turno, empieza por donde va.
+  const hecho = Date.now() % SEG;
+  b.style.transition = 'none'; b.style.width = (hecho / SEG * 100) + '%';
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('on'); b.style.transition = `width ${SEG - hecho}ms linear`; b.style.width = '100%'; }));
+  if (actual) { const v = actual; v.classList.remove('on'); v.classList.add('off'); setTimeout(() => v.remove(), 900); }
   actual = el;
 }
 

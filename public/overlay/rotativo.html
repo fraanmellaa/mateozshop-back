@@ -159,10 +159,13 @@ function encajar(el) {
     while ((t.scrollWidth > t.clientWidth || t.offsetHeight > 58) && f > 15) t.style.fontSize = (--f) + 'px'; });
 }
 
-let i = -1, actual = null;
+let i = -1, actual = null, ultima = '';
 function siguiente() {
   const lst = pantallas();
-  i = Math.floor(Date.now() / SEG) % lst.length;   // por reloj: cambia en el mismo segundo que casinos-barra
+  const k = Math.floor(Date.now() / SEG) % lst.length;   // por reloj: cambia en el mismo instante que casinos y casinos-barra
+  // Si toca la misma pantalla con lo mismo (p. ej. solo hay una), no se repinta: parpadearía.
+  if (actual && k === i && lst[k] === ultima) return;
+  i = k; ultima = lst[k];
   const el = document.createElement('div');
   el.className = 'slot';
   el.innerHTML = lst[i] + `<div class="dots">${lst.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>`;

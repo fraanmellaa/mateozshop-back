@@ -7,7 +7,10 @@
    Producción: /overlay/bono.html?key=OVERLAY_KEY   Prueba: ?test=abierta|cerrada|resultado&fondo=1 */
 :root{--bg:#090c13;--surface:#111723;--surface-2:#161d2b;--border:#ffffff14;--gold:#ffb020;--green:#4ade80;--text:#fff;--text-2:#aab3c5;--text-3:#8a94a8}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font-family:Rubik,system-ui,sans-serif;color:var(--text)}
+html{width:100%;height:100%;background:transparent;overflow:hidden}
+html,body{background:transparent;overflow:hidden;font-family:Rubik,system-ui,sans-serif;color:var(--text)}
+/* Diseñado a 1920x1080: con otro tamaño de fuente se escala entero (ver el script del final). */
+body{width:1920px;height:1080px;transform-origin:0 0}
 body.fondo{background:#3a3f47}
 #p{position:absolute;left:60px;top:60px;width:560px;padding:24px 24px 20px;border-radius:22px;background:radial-gradient(500px 260px at 85% -10%,rgba(255,176,32,.10),transparent 60%),rgba(9,12,19,.95);border:2px solid var(--gold);box-shadow:0 0 36px rgba(255,176,32,.22),0 20px 60px rgba(0,0,0,.55);transition:opacity .4s,transform .4s;opacity:0;transform:translateY(-12px)}
 #p.ver{opacity:1;transform:none}
@@ -123,5 +126,10 @@ if (TEST) {
   setTimeout(pintar, 100);
   if (TEST === 'abierta') setInterval(() => { datos.ultimos = [voto(), ...datos.ultimos].slice(0, 10); datos.participantes++; pintar(); }, 1200);
 }
+</script>
+<script>
+// Cualquier tamaño de fuente en OBS: se escala igual que a 1920x1080.
+(() => { const fit = () => { document.body.style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; };
+  addEventListener('resize', fit); fit(); })();
 </script>
 </body></html>
