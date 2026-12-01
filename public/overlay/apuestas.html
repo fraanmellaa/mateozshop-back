@@ -18,6 +18,8 @@ body.fondo{background:#3a3f47}
   border:2px solid var(--gold);box-shadow:0 0 36px rgba(255,176,32,.22),0 20px 60px rgba(0,0,0,.55);
   transition:opacity .5s,transform .5s;opacity:0;transform:translateY(-20px)}
 #p.ver{opacity:1;transform:none}
+/* El resultado se ve 5 s y se va con un fundido suave. */
+#p.fin{transition:opacity 1.5s ease,transform 1.5s ease}
 .cab{display:flex;align-items:center;gap:14px;justify-content:center}
 .cab img{width:46px;height:46px;flex:none}
 #tit{font-weight:900;font-size:30px;line-height:1.12;text-align:center;text-transform:uppercase;letter-spacing:.3px}
@@ -85,9 +87,21 @@ let datos = null;
 const vistas = new Set();
 const ORIGEN = { kick: 'Kick', twitch: 'Twitch', web: 'Extensión', discord: 'Discord' };
 
+const RESULTADO_MS = 5000;                 // el resultado se ve 5 s y se funde
+let finClave = null, finDesde = 0;
+/** true si el resultado ya lleva 5 s en pantalla (y hay que fundirlo). */
+function resultadoVisto(d) {
+  if (d.estado !== 'resultado') { finClave = null; $('p').classList.remove('fin'); return false; }
+  const clave = d.id != null ? String(d.id) : d.titulo + '|' + (d.ganadora || d.resultado);
+  if (clave !== finClave) { finClave = clave; finDesde = Date.now(); $('p').classList.remove('fin'); setTimeout(pintar, RESULTADO_MS + 50); }
+  if (Date.now() - finDesde < RESULTADO_MS) return false;
+  $('p').classList.add('fin');
+  return true;
+}
+
 function pintar() {
   const d = datos, p = $('p');
-  if (!d || d.estado === 'nada') { p.classList.remove('ver'); return; }
+  if (!d || d.estado === 'nada' || resultadoVisto(d)) { p.classList.remove('ver'); return; }
   p.classList.add('ver');
   $('tit').textContent = d.titulo;
   const est = $('est'); est.className = 'pill ' + d.estado;

@@ -27,4 +27,11 @@ describe("overlays de OBS", () => {
     expect(html).toContain("Math.min(innerWidth / 1920, innerHeight / 1080)");
     expect(html).toContain("html{width:100%;height:100%");
   });
+
+  it.each(["apuestas.html", "bono.html"])("%s enseña el resultado 5 s y se va con un fundido", (name) => {
+    const html = page(name);
+    expect(html).toContain("const RESULTADO_MS = 5000;");
+    expect(html).toContain("#p.fin{transition:opacity 1.5s");
+    expect(html).toMatch(/resultadoVisto\(d\)\) \{ p\.classList\.remove\('ver'\)/);
+  });
 });

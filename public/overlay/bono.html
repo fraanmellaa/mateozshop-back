@@ -14,6 +14,8 @@ body{width:1920px;height:1080px;transform-origin:0 0}
 body.fondo{background:#3a3f47}
 #p{position:absolute;left:60px;top:60px;width:560px;padding:24px 24px 20px;border-radius:22px;background:radial-gradient(500px 260px at 85% -10%,rgba(255,176,32,.10),transparent 60%),rgba(9,12,19,.95);border:2px solid var(--gold);box-shadow:0 0 36px rgba(255,176,32,.22),0 20px 60px rgba(0,0,0,.55);transition:opacity .4s,transform .4s;opacity:0;transform:translateY(-12px)}
 #p.ver{opacity:1;transform:none}
+/* El resultado se ve 5 s y se va con un fundido suave. */
+#p.fin{transition:opacity 1.5s ease,transform 1.5s ease}
 .cab{display:flex;align-items:center;gap:12px;justify-content:center}.cab img{width:40px;height:40px;flex:none}
 .top{display:flex;justify-content:center;margin-top:10px}
 .pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase}
@@ -75,9 +77,22 @@ const fmt = n => { const [e, d] = (Math.round(n * 100) / 100).toFixed(2).split('
 let datos = null, vistos = new Set();
 const ORIGEN = { kick: 'Kick', twitch: 'Twitch', web: 'Extensión', discord: 'Discord' };
 
+const RESULTADO_MS = 5000;                 // el resultado se ve 5 s y se funde
+let finClave = null, finDesde = 0;
+/** true si el resultado ya lleva 5 s en pantalla (y hay que fundirlo). */
+function resultadoVisto(d) {
+  if (d.estado !== 'resultado') { finClave = null; $('p').classList.remove('fin'); return false; }
+  const clave = d.id != null ? String(d.id) : d.titulo + '|' + (d.ganadora || d.resultado);
+  if (clave !== finClave) { finClave = clave; finDesde = Date.now(); $('p').classList.remove('fin'); setTimeout(pintar, RESULTADO_MS + 50); }
+  if (Date.now() - finDesde < RESULTADO_MS) return false;
+  $('p').classList.add('fin');
+  return true;
+}
+
 function pintar() {
   const d = datos, p = $('p');
   if (!d || d.estado === 'nada') { p.classList.remove('ver'); vistos.clear(); $('lista').innerHTML = ''; return; }
+  if (resultadoVisto(d)) { p.classList.remove('ver'); return; }
   p.classList.add('ver');
   const u = d.unidad || '€', num = n => fmt(n) + u;
   $('tit').textContent = d.titulo;

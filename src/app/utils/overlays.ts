@@ -3,6 +3,13 @@ import { type BetOrigin, classicLetter } from "@/app/utils/classicPredictions/sc
 import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
 
 /**
+ * Segundos que los endpoints de los overlays de apuestas y bono siguen dando
+ * la última predicción con resultado. El overlay la enseña 5 s y se funde; el
+ * margen es para que el sondeo cada 2 s no se la pierda.
+ */
+export const OVERLAY_RESULT_SECONDS = 10;
+
+/**
  * Lo que leen los overlays de OBS (public/overlay/apuestas.html y bono.html) y
  * el bot de Discord (`/api/discord/estado` y los eventos `apuesta` y `bono`).
  * Los nombres de los campos van en español porque así los esperan. Módulo
