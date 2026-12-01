@@ -3,7 +3,7 @@ import { classicLetter } from "@/app/utils/classicPredictions/schema";
 import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
 
 import type { ChatPlatform } from "./bot";
-import { fmtInt, fmtNum } from "./format";
+import { fmtInt, fmtNum, chatName } from "./format";
 
 /**
  * Lo que dice el bot en el chat de Kick y de Twitch cuando una predicción se
@@ -65,7 +65,7 @@ export function bonusNotice(p: StreamOverlayPrediction, platform: ChatPlatform, 
   return {
     estado: "resultado",
     texto:
-      `🎉 ¡TENEMOS GANADOR! ${paid} Gana @${p.winner.name} con ${fmtNum(p.winner.number)}${unit}${exact}` +
+      `🎉 ¡TENEMOS GANADOR! ${paid} Gana @${chatName(p.winner.name)} con ${fmtNum(p.winner.number)}${unit}${exact}` +
       ` y se lleva ${fmtInt(p.winnerPoints)} pts.`,
   };
 }

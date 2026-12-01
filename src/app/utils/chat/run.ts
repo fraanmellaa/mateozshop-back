@@ -25,7 +25,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { announceStreamPoints } from "./announce";
 import { type ChatPlatform, replyInChat } from "./bot";
 import type { ChatCommand } from "./commands";
-import { fmtClock, fmtInt, fmtNum } from "./format";
+import { chatName, fmtClock, fmtInt, fmtNum } from "./format";
 
 /**
  * Ejecuta un comando del chat y contesta con el bot. Lo llaman los webhooks
@@ -105,14 +105,14 @@ export type AuctionInfo = {
 export function auctionText(auction: AuctionInfo | null, platform: ChatPlatform): string {
   if (!auction) return "Ahora no hay ninguna puja abierta";
   const state = auction.bidder
-    ? `${fmtInt(auction.bid)} pts, va ganando @${auction.bidder}`
+    ? `${fmtInt(auction.bid)} pts, va ganando @${chatName(auction.bidder)}`
     : `sin pujas todavía, puja mínima ${fmtInt(auction.minBid)} pts`;
   return `Se puja por ${auction.name}: ${state}, cierra en ${fmtClock(auction.left)}${site(platform)}`;
 }
 
 export function topText(entries: Array<{ position: number; username: string; points: number }>): string {
   if (entries.length === 0) return "Todavía no hay top este mes";
-  return `Top del mes: ${entries.map((e) => `${e.position}. @${e.username} ${fmtInt(e.points)}`).join(" · ")}`;
+  return `Top del mes: ${entries.map((e) => `${e.position}. @${chatName(e.username)} ${fmtInt(e.points)}`).join(" · ")}`;
 }
 
 export const COMMANDS_TEXT = "!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top";

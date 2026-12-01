@@ -38,6 +38,8 @@ export function twitchSafeText(text: string): string {
   return text
     .replace(/\s*·?\s*(?:vincula tu cuenta en\s+|puja en\s+)?(?:https?:\/\/\S+|(?:www\.)?mateoz\.com\S*)/gi, "")
     .replace(/https?:\/\/\S+/gi, "")
+    // Webs sin «https://» (stake.com, discord.gg/x…) tampoco.
+    .replace(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:com|net|org|io|gg|es|bet|casino|tv|xyz|me|co|app|link|ly|win|vip|club|site|online|top|eu|uk|info|pro|live|fun)(?![\p{L}\p{N}])\S*/giu, "")
     .replace(/\s+/g, " ")
     .trim();
 }
