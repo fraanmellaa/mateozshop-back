@@ -1,15 +1,18 @@
 import { createUser, toPublicUser } from "@/app/utils/users";
+import { defaultDiscordAvatar, storedEmail } from "@/app/utils/users/register";
 
 import { NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
 
+// Lo que manda el login con Discord del front. Discord no siempre da email
+// (cuentas sin email verificado) ni avatar, y el nombre visible puede venir
+// vacío: nada de eso debe impedir entrar.
 const bodySchema = z.object({
-  // Los nombres visibles de Discord pueden tener 1 o 2 caracteres.
-  name: z.string().trim().min(1).max(100),
-  discord_id: z.string().min(3).max(100),
-  email: z.email(),
-  avatar: z.string(),
+  name: z.string().trim().max(100).nullish(),
+  discord_id: z.string().regex(/^\d{5,25}$/),
+  email: z.string().trim().max(320).nullish(),
+  avatar: z.string().trim().max(2000).nullish(),
   adult_confirmed: z.boolean().optional(),
   terms_accepted: z.boolean().optional(),
 });
@@ -17,6 +20,8 @@ const bodySchema = z.object({
 export async function POST(request: NextRequest) {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
+    // Qué campos fallan, sin sus valores (son datos personales).
+    console.warn("[REGISTER] petición no válida:", parsed.error.issues.map((i) => `${i.path.join(".")}:${i.code}`).join(", "));
     return NextResponse.json(
       {
         success: false,
@@ -31,10 +36,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const user = await createUser({
-      name: body.name,
+      name: body.name || `user_${body.discord_id.slice(-6)}`,
       user_id: body.discord_id,
-      profile_picture: body.avatar,
-      email: body.email,
+      profile_picture: body.avatar || defaultDiscordAvatar(body.discord_id),
+      email: storedEmail(body.email, body.discord_id),
       adult_confirmed: body.adult_confirmed,
       terms_accepted: body.terms_accepted,
     });
