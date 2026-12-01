@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   bets: 0,
   votes: 0,
   live: true,
+  severalTitle: null as string | null,
 }));
 process.env.USER_NAME_ADMIN = "mateoz_admin";
 vi.mock("@/app/utils/live/status", () => ({
@@ -44,6 +45,7 @@ vi.mock("@/app/utils/classicPredictions", () => ({
     return { predictionId: 1, option: 0, added: 500, amount: 500, balance: 0, duplicate: false };
   },
   getClassicOverlayPrediction: async () => null,
+  classicTitleIfSeveralOpen: async () => state.severalTitle,
   lockClassicPrediction: async () => undefined,
   emitBetEvent: async () => undefined,
 }));
@@ -90,6 +92,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     state.bets = 0;
     state.votes = 0;
     state.live = true;
+    state.severalTitle = null;
   });
 
   it("las consultas se contestan también sin directo", async () => {
@@ -163,45 +166,27 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
 
   it("!bet y !paga piden haber confirmado en la web que es mayor de edad (como la extensión)", async () => {
     const minor = () => someone({ user: { id: 7, is_banned: false, adult: false } });
-    expect(await say("!bet A 500", minor())).toEqual({ platform: "kick", text: "@ana confirma en mateoz.com que eres mayor de edad", sinDirecto: false });
+    expect(await say("!bet A 500", minor())).toEqual({ platform: "kick", text: "@ana confirma en mateoz.com que eres mayor de edad", sinDirecto: true });
     expect((await say("!paga 350", someone({ platform: "twitch", user: { id: 7, is_banned: false, adult: false } })))?.text).toBe(
       "@ana confirma en la web que eres mayor de edad"
     );
     expect(state.bets + state.votes).toBe(0);
   });
 
-  it("lo que mueve puntos (!bet, !paga) solo se contesta en directo", async () => {
-    expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: false });
-    expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: false });
+  it("!bet y !paga valen también sin directo y se contestan siempre", async () => {
+    state.live = false;
+    expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: true });
+    expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
     // `!prediccion 350` (con número) es un voto, no una consulta.
-    expect(await say("!prediccion 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: false });
+    expect(await say("!prediccion 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
     expect([state.bets, state.votes]).toEqual([1, 2]);
-    // Y a quien no tiene cuenta vinculada tampoco se le contesta sin directo por esos comandos.
+    // A quien no tiene cuenta vinculada se le avisa solo con directo (no es una consulta).
     expect(await say("!bet A 500", someone({ user: null }))).toMatchObject({ sinDirecto: false });
   });
 
-  it("sin directo, !bet y !paga solo valen con una predicción de prueba que abrió el streamer", async () => {
-    state.live = false;
-    const fake = state.db as ReturnType<typeof createFakeSupabase>;
-    // Abierta por un mod (o ninguna): no se juega ni se contesta.
-    fake.tables.classic_predictions = [{ id: 1, status: "open", created_by: "un_mod" }];
-    fake.tables.stream_predictions = [];
-    await say("!bet A 500");
-    await say("!paga 350");
-    expect([state.bets, state.votes]).toEqual([0, 0]);
-    expect(state.replies).toEqual([]);
-
-    // Abiertas por el streamer (admin del panel): se juega y se contesta.
-    fake.tables.classic_predictions.push({ id: 2, status: "open", created_by: "mateoz_admin" });
-    fake.tables.stream_predictions = [{ id: 3, status: "open", created_by: "mateoz_admin" }];
-    expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: true });
-    expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
-    expect([state.bets, state.votes]).toEqual([1, 1]);
-
-    // Si la abierta más nueva (a la que iría la jugada) es de un mod, no se juega.
-    fake.tables.classic_predictions.push({ id: 4, status: "open", created_by: "un_mod" });
-    await say("!bet A 500");
-    expect(state.bets).toBe(1);
+  it("con varias Classic abiertas, !bet dice a cuál ha ido", async () => {
+    state.severalTitle = "¿Cae bonus?";
+    expect((await say("!bet A 500"))?.text).toBe("@ana 500 a la A («¿Cae bonus?»)");
   });
 
   it("una respuesta por persona cada 30 segundos", async () => {

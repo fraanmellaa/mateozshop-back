@@ -1,6 +1,7 @@
 import {
   type ClassicPrediction,
   betOpenClassicPrediction,
+  classicTitleIfSeveralOpen,
   emitBetEvent,
   getClassicOverlayPrediction,
   lockClassicPrediction,
@@ -10,7 +11,6 @@ import { getMonthlyLeaderboard } from "@/app/utils/economy/leaderboard";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
 import { adMonth } from "@/app/utils/economy/time";
 import { betRefusal, voteRefusal } from "@/app/utils/predictionRefusals";
-import { getLivePlatforms } from "@/app/utils/live/status";
 import { getProducts } from "@/app/utils/products";
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
 import {
@@ -82,9 +82,9 @@ async function reply(context: ChatCommandContext, text: string, options: { sinDi
 
 /**
  * Las consultas (!comandos, !puntos, !top, !puja, !prediccion) se contestan
- * también sin directo. Lo que da o mueve puntos (!lluvia, !bet, !paga) y los
- * avisos de lluvias y predicciones, solo con directo (salvo !bet y !paga en una
- * predicción de prueba que abrió el streamer sin directo).
+ * también sin directo, igual que !bet y !paga (se puede apostar sin directo
+ * mientras la predicción siga abierta). !lluvia y los avisos de lluvias y
+ * predicciones, solo con directo.
  */
 const QUERY = { sinDirecto: true };
 
@@ -229,7 +229,10 @@ async function betReply(context: ChatCommandContext, userId: number, command: Ex
       requestId: chatRequestId(context.platform, context.messageId),
       origin: context.platform,
     });
-    return bet.duplicate ? null : `${who} ${fmtInt(bet.added)} a la ${classicLetter(bet.option)}`;
+    if (bet.duplicate) return null;
+    // Con varias abiertas, se dice a cuál ha ido (siempre la más nueva).
+    const title = await classicTitleIfSeveralOpen(bet.predictionId);
+    return `${who} ${fmtInt(bet.added)} a la ${classicLetter(bet.option)}` + (title ? ` («${title.slice(0, 60)}»)` : "");
   } catch (error) {
     let refusal = betRefusal(error, command.all ? null : command.amount);
     if (refusal?.motivo === "SALDO") {
@@ -258,28 +261,6 @@ async function voteReply(context: ChatCommandContext, userId: number, number: nu
     }
     return refusal.motivo === "BANEADO" || refusal.motivo === "NO_VINCULADO" ? null : `${who} ${refusal.mensaje}`;
   }
-}
-
-/**
- * Sin directo: ¿la predicción abierta a la que iría la jugada la abrió el
- * streamer (el admin del panel), para probar? Es la abierta más nueva, la
- * misma que elige la jugada del chat (classic_prediction_chat_bet ordena por
- * id descendente; del «¿cuánto paga?» solo hay una). Ante la duda, no.
- */
-async function streamerTestOpen(table: "classic_predictions" | "stream_predictions"): Promise<boolean> {
-  const admin = process.env.USER_NAME_ADMIN;
-  if (!admin) return false;
-  const { data, error } = await getSupabaseAdmin()
-    .from(table)
-    .select("id, created_by")
-    .eq("status", "open")
-    .order("id", { ascending: false })
-    .limit(1);
-  if (error) {
-    console.error(`[CHAT] no se pudo mirar si hay una predicción de prueba abierta (${table}):`, error.message);
-    return false;
-  }
-  return (data?.[0] as { created_by?: string } | undefined)?.created_by === admin;
 }
 
 export async function runChatCommand(command: ChatCommand, context: ChatCommandContext): Promise<void> {
@@ -339,13 +320,9 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
       return;
     }
 
-    // Sin directo, !bet y !paga solo valen mientras haya abierta una predicción
-    // que abrió el streamer (para probar), y entonces sí se contesta.
-    let answer = {};
-    if (!(await getLivePlatforms()).live) {
-      if (!(await streamerTestOpen(command.type === "bet" ? "classic_predictions" : "stream_predictions"))) return;
-      answer = QUERY;
-    }
+    // !bet y !paga valen también sin directo (mientras la predicción siga abierta)
+    // y se contestan siempre.
+    const answer = QUERY;
 
     if (!memoryRateLimit(`prediction:${userId}`, RATE_RULES.prediction)) return;
     // Como en la extensión: para apostar o votar hay que haber confirmado que es mayor de 18.
