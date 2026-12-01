@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return invalid(parsed.error);
 
   try {
-    const created = await createClassicPrediction(parsed.data, admin.username);
+    const created = await createClassicPrediction(parsed.data, admin.username, { allowOffline: true });
     after(() => emitBetEvent(created.id)); // aviso al bot de Discord
     return NextResponse.json({ success: true, data: created }, { status: 201 });
   } catch (error) {

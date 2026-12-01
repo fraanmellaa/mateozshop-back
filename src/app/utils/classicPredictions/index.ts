@@ -440,28 +440,39 @@ export async function deleteClassicTemplate(id: number): Promise<void> {
 
 // ───────────── acciones del admin ─────────────
 
-/** Abre una predicción ahora. */
+/**
+ * Abre una predicción ahora. Las que se cierran «al acabar el directo» exigen
+ * directo; con `allowOffline` (solo el admin, para probar) sin directo se abre
+ * igual, para cerrarla a mano.
+ */
 export async function createClassicPrediction(
   input: CreateClassicPredictionInput,
-  admin: string
+  admin: string,
+  options: { allowOffline?: boolean } = {}
 ): Promise<{ id: number }> {
   if (await isResetBlocking()) throw new ClassicPredictionError("RESET_IN_PROGRESS", 409);
 
-  const common = {
-    p_title: input.title,
-    p_lock_mode: input.lockMode,
-    p_seconds: input.lockMode === "timer" ? (input.seconds ?? null) : null,
-    p_min_bet: input.minBet,
-    p_max_bet: input.maxBet,
-    p_admin: admin,
+  const create = (lockMode: ClassicLockMode) => {
+    const common = {
+      p_title: input.title,
+      p_lock_mode: lockMode,
+      p_seconds: lockMode === "timer" ? (input.seconds ?? null) : null,
+      p_min_bet: input.minBet,
+      p_max_bet: input.maxBet,
+      p_admin: admin,
+    };
+    return rpcWithLegacy<{ ok: boolean; id?: number; reason?: string }>(
+      "classic_prediction_create_options",
+      { ...common, p_options: input.options },
+      input.options.length === 2
+        ? { fn: "classic_prediction_create", args: { ...common, p_option_a: input.options[0], p_option_b: input.options[1] } }
+        : null
+    );
   };
-  const result = await rpcWithLegacy<{ ok: boolean; id?: number; reason?: string }>(
-    "classic_prediction_create_options",
-    { ...common, p_options: input.options },
-    input.options.length === 2
-      ? { fn: "classic_prediction_create", args: { ...common, p_option_a: input.options[0], p_option_b: input.options[1] } }
-      : null
-  );
+  let result = await create(input.lockMode);
+  if (!result.ok && result.reason === "NOT_LIVE" && input.lockMode === "stream" && options.allowOffline) {
+    result = await create("manual");
+  }
   if (!result.ok || !result.id) {
     throw new ClassicPredictionError(result.reason || "INVALID_PREDICTION", 409);
   }

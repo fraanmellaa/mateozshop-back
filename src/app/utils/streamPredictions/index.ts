@@ -298,22 +298,39 @@ export async function getCurrentStreamPrediction(
 
 // ───────────── acciones del admin ─────────────
 
-/** Abre una predicción: solo con directo, con el máximo por directo y sin otra en marcha. */
+/**
+ * Abre una predicción: con el máximo por directo y sin otra en marcha. Exige
+ * directo salvo con `allowOffline`, que solo se manda cuando la abre el admin
+ * (el streamer, para probar; migración 0056).
+ */
 export async function createStreamPrediction(
   input: CreateStreamPredictionInput,
-  admin: string
+  admin: string,
+  options: { allowOffline?: boolean } = {}
 ): Promise<{ id: number }> {
   const settings = await getStreamPredictionSettings();
   if (settings.maxPerStream < 1) throw new StreamPredictionError("DISABLED", 409);
 
-  const result = await rpc<{ ok: boolean; id?: number; reason?: string }>("stream_prediction_create", {
-    p_question: input.question,
-    p_kind: input.kind,
-    p_options: input.kind === "options" ? (input.options ?? []) : null,
-    p_winner_points: settings.winnerPoints,
-    p_max_per_stream: settings.maxPerStream,
-    p_admin: admin,
-  });
+  const create = (allowOffline: boolean) =>
+    rpc<{ ok: boolean; id?: number; reason?: string }>("stream_prediction_create", {
+      p_question: input.question,
+      p_kind: input.kind,
+      p_options: input.kind === "options" ? (input.options ?? []) : null,
+      p_winner_points: settings.winnerPoints,
+      p_max_per_stream: settings.maxPerStream,
+      p_admin: admin,
+      // Solo se manda cuando hace falta: así lo demás sigue funcionando aunque
+      // aún no esté aplicada la migración 0056.
+      ...(allowOffline ? { p_allow_offline: true } : {}),
+    });
+  let result: { ok: boolean; id?: number; reason?: string };
+  try {
+    result = await create(options.allowOffline === true);
+  } catch (error) {
+    // Sin la 0056, la del admin se abre como siempre (solo en directo).
+    if (!(options.allowOffline && error instanceof StreamPredictionError && error.code === "NOT_AVAILABLE")) throw error;
+    result = await create(false);
+  }
   if (!result.ok || !result.id) {
     throw new StreamPredictionError(result.reason || "INVALID_PREDICTION", 409);
   }

@@ -10,6 +10,11 @@ const state = vi.hoisted(() => ({
   rainResult: { ok: false, reason: "NOT_LIVE" } as unknown,
   bets: 0,
   votes: 0,
+  live: true,
+}));
+process.env.USER_NAME_ADMIN = "mateoz_admin";
+vi.mock("@/app/utils/live/status", () => ({
+  getLivePlatforms: async () => ({ live: state.live, kick: state.live, twitch: state.live }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: () => (state.db as { client: unknown }).client }));
 // El bot de mentira apunta qué se contesta y si esa respuesta vale sin directo.
@@ -84,6 +89,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     state.rainResult = { ok: false, reason: "NOT_LIVE" };
     state.bets = 0;
     state.votes = 0;
+    state.live = true;
   });
 
   it("las consultas se contestan también sin directo", async () => {
@@ -172,6 +178,25 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect([state.bets, state.votes]).toEqual([1, 2]);
     // Y a quien no tiene cuenta vinculada tampoco se le contesta sin directo por esos comandos.
     expect(await say("!bet A 500", someone({ user: null }))).toMatchObject({ sinDirecto: false });
+  });
+
+  it("sin directo, !bet y !paga solo valen con una predicción de prueba que abrió el streamer", async () => {
+    state.live = false;
+    const fake = state.db as ReturnType<typeof createFakeSupabase>;
+    // Abierta por un mod (o ninguna): no se juega ni se contesta.
+    fake.tables.classic_predictions = [{ id: 1, status: "open", created_by: "un_mod" }];
+    fake.tables.stream_predictions = [];
+    await say("!bet A 500");
+    await say("!paga 350");
+    expect([state.bets, state.votes]).toEqual([0, 0]);
+    expect(state.replies).toEqual([]);
+
+    // Abiertas por el streamer (admin del panel): se juega y se contesta.
+    fake.tables.classic_predictions.push({ id: 2, status: "open", created_by: "mateoz_admin" });
+    fake.tables.stream_predictions = [{ id: 3, status: "open", created_by: "mateoz_admin" }];
+    expect(await say("!bet A 500")).toEqual({ platform: "kick", text: "@ana 500 a la A", sinDirecto: true });
+    expect(await say("!paga 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
+    expect([state.bets, state.votes]).toEqual([1, 1]);
   });
 
   it("una respuesta por persona cada 30 segundos", async () => {

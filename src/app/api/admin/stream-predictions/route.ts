@@ -34,7 +34,8 @@ export async function GET() {
   }
 }
 
-// Abre una predicción (solo con el directo encendido y dentro del máximo por directo).
+// Abre una predicción (dentro del máximo por directo). Es el admin (el
+// streamer): también sin directo, para probar (migración 0056).
 export async function POST(request: NextRequest) {
   const admin = await requireAdmin();
   if (!admin) return adminUnauthorized();
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const created = await createStreamPrediction(parsed.data, admin.username);
+    const created = await createStreamPrediction(parsed.data, admin.username, { allowOffline: true });
     // Aviso al bot de Discord (solo las de número), en segundo plano.
     if (parsed.data.kind === "number") after(() => emitBonusEvent(created.id));
     return NextResponse.json({ success: true, data: created }, { status: 201 });

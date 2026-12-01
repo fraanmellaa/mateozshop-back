@@ -10,6 +10,7 @@ import { getMonthlyLeaderboard } from "@/app/utils/economy/leaderboard";
 import { type StreamPointsRefusal, grantStreamPoints } from "@/app/utils/economy/rain";
 import { adMonth } from "@/app/utils/economy/time";
 import { betRefusal, voteRefusal } from "@/app/utils/predictionRefusals";
+import { getLivePlatforms } from "@/app/utils/live/status";
 import { getProducts } from "@/app/utils/products";
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
 import {
@@ -82,7 +83,8 @@ async function reply(context: ChatCommandContext, text: string, options: { sinDi
 /**
  * Las consultas (!comandos, !puntos, !top, !puja, !prediccion) se contestan
  * también sin directo. Lo que da o mueve puntos (!lluvia, !bet, !paga) y los
- * avisos de lluvias y predicciones, solo con directo.
+ * avisos de lluvias y predicciones, solo con directo (salvo !bet y !paga en una
+ * predicción de prueba que abrió el streamer sin directo).
  */
 const QUERY = { sinDirecto: true };
 
@@ -258,6 +260,26 @@ async function voteReply(context: ChatCommandContext, userId: number, number: nu
   }
 }
 
+/**
+ * ¿Hay abierta una predicción que abrió el streamer (el admin del panel)? Sin
+ * directo solo el admin puede abrirlas, para hacer pruebas. Ante la duda, no.
+ */
+async function streamerTestOpen(table: "classic_predictions" | "stream_predictions"): Promise<boolean> {
+  const admin = process.env.USER_NAME_ADMIN;
+  if (!admin) return false;
+  const { data, error } = await getSupabaseAdmin()
+    .from(table)
+    .select("id")
+    .eq("status", "open")
+    .eq("created_by", admin)
+    .limit(1);
+  if (error) {
+    console.error(`[CHAT] no se pudo mirar si hay una predicción de prueba abierta (${table}):`, error.message);
+    return false;
+  }
+  return (data?.length ?? 0) > 0;
+}
+
 export async function runChatCommand(command: ChatCommand, context: ChatCommandContext): Promise<void> {
   const who = `@${context.chatterName}`;
   try {
@@ -315,16 +337,24 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
       return;
     }
 
+    // Sin directo, !bet y !paga solo valen mientras haya abierta una predicción
+    // que abrió el streamer (para probar), y entonces sí se contesta.
+    let answer = {};
+    if (!(await getLivePlatforms()).live) {
+      if (!(await streamerTestOpen(command.type === "bet" ? "classic_predictions" : "stream_predictions"))) return;
+      answer = QUERY;
+    }
+
     if (!memoryRateLimit(`prediction:${userId}`, RATE_RULES.prediction)) return;
     // Como en la extensión: para apostar o votar hay que haber confirmado que es mayor de 18.
     if (context.user.adult === false) {
       const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
-      await reply(context, `${who} confirma ${where} que eres mayor de edad`);
+      await reply(context, `${who} confirma ${where} que eres mayor de edad`, answer);
       return;
     }
     const text =
       command.type === "bet" ? await betReply(context, userId, command) : await voteReply(context, userId, command.number);
-    if (text) await reply(context, text);
+    if (text) await reply(context, text, answer);
   } catch (error) {
     console.error(`[CHAT] ${context.platform} !${command.type} falló:`, error);
   }

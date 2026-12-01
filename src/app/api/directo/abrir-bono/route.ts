@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 // Abre el «¿cuánto paga el bono?» (predicción de número, en €) con su tiempo
 // para votar. El premio y el máximo por directo son los de los ajustes del
-// admin. Si ya hay una en marcha, devuelve el estado sin abrir otra.
+// admin. Si ya hay una en marcha, devuelve el estado sin abrir otra. Los mods,
+// solo con el directo en marcha; el admin (MateoZ) también sin directo, para probar.
 export const POST = directoAction("abrir-bono", abrirBonoSchema, async (input, user) => {
   const { id } = await createStreamPrediction(
     {
@@ -19,7 +20,8 @@ export const POST = directoAction("abrir-bono", abrirBonoSchema, async (input, u
       slotBet: input.apuesta ?? null,
       voteSeconds: input.segundos,
     },
-    user.username
+    user.username,
+    { allowOffline: user.role === "admin" }
   );
   after(() => emitBonusEvent(id));
   return { id, titulo: input.titulo, segundos: input.segundos };
