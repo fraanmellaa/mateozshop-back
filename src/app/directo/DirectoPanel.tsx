@@ -383,7 +383,7 @@ function BonusForm({ act, busy, defaultPrize }: { act: Act; busy: boolean; defau
           />
           {PREMIOS_RAPIDOS.map((value) => (
             <Btn key={value} onClick={() => setPrize(String(value))}>
-              {value.toLocaleString("es-ES")}
+              {String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
             </Btn>
           ))}
         </div>
