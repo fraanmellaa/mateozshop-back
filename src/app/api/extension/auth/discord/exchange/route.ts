@@ -6,6 +6,7 @@ import { extensionOk } from "@/app/utils/games/http";
 import { createUser, getUserByDiscordId } from "@/app/utils/users";
 import { requireEnv } from "@/lib/env";
 import { RATE_RULES, directIp, rateLimit } from "@/app/utils/rateLimit";
+import { storedEmail } from "@/app/utils/users/register";
 
 const bodySchema = z.object({
   code: z.string().min(1).max(512),
@@ -22,6 +23,7 @@ type DiscordUser = {
   global_name?: string | null;
   avatar?: string | null;
   email?: string | null;
+  verified?: boolean;
 };
 
 /** Fallo del login con Discord atribuible al usuario o a Discord, con código público. */
@@ -72,7 +74,6 @@ async function fetchDiscordMe(accessToken: string) {
 
   const me = (await meRes.json()) as DiscordUser;
   if (!me.id || !me.username) throw new DiscordAuthError("DISCORD_AUTH_FAILED", 502);
-  if (!me.email) throw new DiscordAuthError("DISCORD_EMAIL_REQUIRED", 400);
 
   return me;
 }
@@ -81,7 +82,8 @@ async function fetchDiscordMe(accessToken: string) {
 async function upsertUserFromDiscord(me: DiscordUser) {
   const username = me.global_name || me.username;
   const image = buildDiscordAvatarUrl(me);
-  const email = me.email as string;
+  // Como en la web: solo un email verificado por Discord; si no, uno de relleno.
+  const email = storedEmail(me.verified === true ? me.email : null, me.id);
 
   // createUser da de alta o actualiza el perfil y resuelve los choques de
   // `username` (UNIQUE) sin fallar; el email de un usuario existente no se toca.
