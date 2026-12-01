@@ -103,19 +103,23 @@ export async function grantStreamPoints(input: GrantStreamPointsInput): Promise<
 
   const result = data as GrantRpc;
   if (!result.ok) return { ok: false, reason: result.reason ?? "NOT_LIVE", left: result.left };
-  // Aviso al bot de Discord (nunca lanza).
-  await addStreamEvent("lluvia", {
-    puntos: result.points ?? input.points,
-    tipo: result.kind ?? "lluvia",
-    personas: result.recipients ?? 0,
-  });
+  const live = result.live !== false;
+  // Aviso al bot de Discord (nunca lanza). Una lluvia sin directo que no ha
+  // cobrado nadie (solo la animación) no se anuncia, igual que en el chat.
+  if (live || (result.recipients ?? 0) > 0) {
+    await addStreamEvent("lluvia", {
+      puntos: result.points ?? input.points,
+      tipo: result.kind ?? "lluvia",
+      personas: result.recipients ?? 0,
+    });
+  }
   return {
     ok: true,
     points: result.points ?? input.points,
     recipients: result.recipients ?? 0,
     left: result.left ?? 0,
     kind: result.kind ?? "lluvia",
-    live: result.live !== false,
+    live,
   };
 }
 
