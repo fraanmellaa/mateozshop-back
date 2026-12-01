@@ -312,7 +312,7 @@ function SlotSearch({ slot, onPick }: { slot: Slot | null; onPick: (slot: Slot |
 
 const bonusTitle = (slot: Slot | null) => (slot ? `¿Cuánto paga el bono de ${slot.nombre}?` : "¿Cuánto paga el bono?");
 
-const PREMIOS_RAPIDOS = [1000, 2500, 5000, 10000];
+const PREMIOS_RAPIDOS = [500, 1000, 2500];
 
 function BonusForm({ act, busy, defaultPrize }: { act: Act; busy: boolean; defaultPrize: number }) {
   // Premio del ganador: viene con el de la última (o el de ajustes) y se puede cambiar.
