@@ -22,6 +22,7 @@
 //   /overlay/monedas?key=OVERLAY_KEY            escucha los eventos de la web
 //   /overlay/monedas?test=lluvia|bigwin|maxwin  prueba (añadir &fondo=1 para verlo sobre fondo oscuro)
 //   &vol=0.8 volumen del sonido (0 = sin sonido). En OBS marcar "Controlar audio mediante OBS".
+//   &musica=0.22 volumen de la música musica-monedas.mp3 (por defecto 0.22; 0 = sin música); dura 6,5 / 7,5 / 9,5 s según lluvia / big win / max win, con fade.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -119,7 +120,28 @@ const SFX = {
   maxwin: [['whoosh', 0, 0.9], ['brillo', 0.1, 0.7], ['jackpot', 0.3, 0.9], ['whoosh', 2.8, 0.6]],
 };
 const pendientes = [];
-function sonar(tipo) { for (const [n, r, g] of SFX[tipo] || SFX.lluvia) pendientes.push([reloj + r, n, VOL * g]); }
+// música de fondo del evento (un solo tema, con fade in/out; la duración depende del evento)
+const VOL_MUSICA = parseFloat(P.get('musica') ?? '0.22');
+const DUR_MUSICA = { lluvia: 6.5, bigwin: 7.5, maxwin: 9.5 };
+let musicaBuf = null, musicaSrc = null;
+const musicaLista = (!CAPTURA && VOL_MUSICA > 0) ? (async () => {
+  try { if (!actx) actx = new AudioContext(); musicaBuf = await actx.decodeAudioData(await (await fetch('musica-monedas.mp3')).arrayBuffer()); } catch (e) {}
+})() : Promise.resolve();
+async function musica(tipo) {
+  await musicaLista;                       // al cargar con ?test= el mp3 puede no estar listo aún
+  if (!musicaBuf || VOL_MUSICA <= 0) return;
+  if (actx.state === 'suspended') actx.resume();
+  try { musicaSrc && musicaSrc.stop(); } catch (e) {}
+  const dur = DUR_MUSICA[tipo] || DUR_MUSICA.lluvia, t0 = actx.currentTime;
+  const src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = musicaBuf; src.connect(g).connect(actx.destination);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(VOL_MUSICA, t0 + 0.6);            // fade in
+  g.gain.setValueAtTime(VOL_MUSICA, t0 + dur - 1.6);
+  g.gain.linearRampToValueAtTime(0, t0 + dur);                     // fade out
+  src.start(t0, 0, dur + 0.1); musicaSrc = src;
+}
+function sonar(tipo) { musica(tipo); for (const [n, r, g] of SFX[tipo] || SFX.lluvia) pendientes.push([reloj + r, n, VOL * g]); }
 function sonarPaso() {
   for (let i = pendientes.length - 1; i >= 0; i--) if (reloj >= pendientes[i][0]) { play(pendientes[i][1], pendientes[i][2]); pendientes.splice(i, 1); }
 }
