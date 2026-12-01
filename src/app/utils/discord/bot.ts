@@ -25,7 +25,7 @@ export const botRefusal = (refusal: Refusal) => botError(refusal.motivo, refusal
 export const botOk = (data: object) => NextResponse.json(data, { headers: noStore });
 
 /**
- * Puerta común: clave del bot y como mucho 10 peticiones por segundo. Devuelve
+ * Puerta común: clave del bot y como mucho 50 peticiones por segundo. Devuelve
  * la respuesta de rechazo (401 o 429) o null si la petición puede seguir. Sin la
  * variable `DISCORD_BOT_KEY` (o demasiado corta) no entra nadie.
  */
