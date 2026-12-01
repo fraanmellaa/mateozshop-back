@@ -113,7 +113,7 @@ export function topText(entries: Array<{ position: number; username: string; poi
   return `Top del mes: ${entries.map((e) => `${e.position}. @${e.username} ${fmtInt(e.points)}`).join(" · ")}`;
 }
 
-export const COMMANDS_TEXT = "!puntos · !paga 350 · !bet A 500 · !puja · !top";
+export const COMMANDS_TEXT = "!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top";
 
 /**
  * `!prediccion` (sin número): qué hay abierto ahora, sin votar ni apostar nada.
@@ -147,15 +147,19 @@ export function predictionInfoText(
   return parts.length ? parts.join(" · ") : "Ahora no hay ninguna predicción abierta";
 }
 
-/** La puja en marcha que cierra antes, o null si no hay ninguna. */
-async function currentAuction(): Promise<AuctionInfo | null> {
+/**
+ * La puja en marcha que cierra antes, o null si no hay ninguna. En Twitch no
+ * se nombran premios de casino (tiradas gratis): Twitch no deja promocionarlos.
+ */
+async function currentAuction(platform: ChatPlatform): Promise<AuctionInfo | null> {
   const now = Math.floor(Date.now() / 1000);
   const [next] = (await getProducts())
     .filter(
       (p) =>
         (p.auction_status === "in_progress" || p.auction_status === "finalizing") &&
         p.auction_ends_at !== null &&
-        p.auction_ends_at > now
+        p.auction_ends_at > now &&
+        !(platform === "twitch" && p.category === "casino")
     )
     .sort((a, b) => (a.auction_ends_at ?? 0) - (b.auction_ends_at ?? 0));
   if (!next) return null;
@@ -286,7 +290,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
 
     // Consultas para cualquiera, tenga o no cuenta en la tienda. Se contestan también sin directo.
     if (command.type === "auction") {
-      return void (await reply(context, auctionText(await currentAuction(), context.platform), QUERY));
+      return void (await reply(context, auctionText(await currentAuction(context.platform), context.platform), QUERY));
     }
     if (command.type === "top") {
       const board = await getMonthlyLeaderboard(adMonth());

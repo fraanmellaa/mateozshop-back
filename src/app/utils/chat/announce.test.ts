@@ -175,7 +175,7 @@ describe("lluvias y comandos", () => {
       ])
     ).toBe("Top del mes: 1. @a 182.400 · 2. @b 151.900 · 3. @c 139.250");
     expect(topText([])).toBe("Todavía no hay top este mes");
-    expect(COMMANDS_TEXT).toBe("!puntos · !paga 350 · !bet A 500 · !puja · !top");
+    expect(COMMANDS_TEXT).toBe("!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top");
   });
 });
 
