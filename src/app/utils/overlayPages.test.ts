@@ -34,4 +34,10 @@ describe("overlays de OBS", () => {
     expect(html).toContain("#p.fin{transition:opacity 1.5s");
     expect(html).toMatch(/resultadoVisto\(d\)\) \{ p\.classList\.remove\('ver'\)/);
   });
+
+  it("rotativo.html enseña premios de la tienda si no hay pujas en marcha", () => {
+    const html = page("rotativo.html");
+    expect(html).toContain("function pPremio(p)");
+    expect(html).toContain("if (!vivas.length) (d.premios || [])");
+  });
 });

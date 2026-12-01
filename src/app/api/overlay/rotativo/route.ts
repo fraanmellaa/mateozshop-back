@@ -46,13 +46,21 @@ export async function GET() {
       .filter((p) => p.currency === "vip")
       .map((p) => ({ nombre: p.name, imagen: p.image, abre: p.opens_at }));
 
+    // Sin pujas en marcha (p. ej. al empezar el mes), premios por los que ya se
+    // puede pujar: los de más valor primero, para que el overlay no quede vacío.
+    const premios = products
+      .filter((p) => p.currency !== "vip" && p.open && p.stock > 0 && p.auction_status === "waiting")
+      .sort((a, b) => b.min_next_bid - a.min_next_bid)
+      .slice(0, 3)
+      .map((p) => ({ nombre: p.name, imagen: p.image, desde: p.min_next_bid }));
+
     const top = board.entries.slice(0, 3).map((e) => ({
       puesto: e.position,
       usuario: e.username,
       puntos: e.points,
     }));
 
-    return NextResponse.json({ ok: true, ahora: now, pujas, vip, top }, { headers: CORS });
+    return NextResponse.json({ ok: true, ahora: now, pujas, premios, vip, top }, { headers: CORS });
   } catch (error) {
     console.error("Error en /api/overlay/rotativo:", error);
     return NextResponse.json({ ok: false }, { status: 500, headers: CORS });

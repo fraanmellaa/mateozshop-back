@@ -114,6 +114,14 @@ function pPuja(p) {
      <div class="sub" style="margin-top:6px">${ganando}</div></div>
      <div class="end"><span>Cierra en</span><b data-cierra="${p.cierra}">${reloj(p.cierra - ahora())}</b></div></div></div>`;
 }
+// Premio de la tienda sin pujas todavía (cuando no hay ninguna en marcha).
+function pPremio(p) {
+  return `<div class="halo"></div><span class="tag">Premio en la tienda</span>
+   ${imagen(p) ? `<div class="foto${marco(p)}" style="left:22px;top:56px;width:180px;height:106px;background-image:url('${esc(imagen(p))}')"></div>` : ''}
+   <div class="puja"><div class="big one fit">${esc(p.nombre)}</div>
+    <div class="line"><div><div class="pts gold">${n(p.desde)}<small>PTS</small></div>
+     <div class="sub" style="margin-top:6px">Aún sin pujas · puja en <b>mateoz.com</b></div></div></div></div>`;
+}
 function pTop(top) {
   const t = [1,2,3].map(i => top.find(e => e.puesto === i));
   const col = (e, cls, extra = '') => e ? `<div class="st ${cls}">${extra}<div class="nm">${esc(e.usuario)}</div><div class="blk"><div class="pos">${e.puesto}</div><div class="pt">${n(e.puntos)}${e.puesto === 1 ? ' pts' : ''}</div></div></div>` : '';
@@ -145,7 +153,9 @@ function pMarca() {
 function pantallas() {
   const out = [];
   const d = datos || {};
-  (d.pujas || []).filter(p => p.cierra > ahora()).slice(0, 3).forEach(p => out.push(pPuja(p)));
+  const vivas = (d.pujas || []).filter(p => p.cierra > ahora()).slice(0, 3);
+  vivas.forEach(p => out.push(pPuja(p)));
+  if (!vivas.length) (d.premios || []).slice(0, 3).forEach(p => out.push(pPremio(p)));
   if ((d.top || []).length) out.push(pTop(d.top));
   if ((d.vip || []).length) out.push(pVip(d.vip));
   out.push(pMarca());
@@ -186,7 +196,7 @@ async function cargar() {
     const r = await fetch(API + '/api/overlay/rotativo', { cache: 'no-store' });
     const j = await r.json();
     if (j.ok) { datos = j; desfase = j.ahora - Date.now() / 1000;
-      await Promise.all([...(j.pujas || []), ...(j.vip || [])].map(p => recortar(p.imagen))); }
+      await Promise.all([...(j.pujas || []), ...(j.premios || []), ...(j.vip || [])].map(p => recortar(p.imagen))); }
   } catch (e) { /* sin red: se queda con lo último y sigue rotando */ }
 }
 function demo() {
