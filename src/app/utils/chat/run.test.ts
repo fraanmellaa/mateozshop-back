@@ -180,8 +180,8 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     // `!prediccion 350` (con número) es un voto, no una consulta.
     expect(await say("!prediccion 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
     expect([state.bets, state.votes]).toEqual([1, 2]);
-    // A quien no tiene cuenta vinculada se le avisa solo con directo (no es una consulta).
-    expect(await say("!bet A 500", someone({ user: null }))).toMatchObject({ sinDirecto: false });
+    // A quien no tiene la cuenta vinculada se le avisa también sin directo.
+    expect(await say("!paga 100", someone({ user: null }))).toMatchObject({ text: "@ana vincula tu cuenta en mateoz.com", sinDirecto: true });
   });
 
   it("con varias Classic abiertas, !bet dice a cuál ha ido", async () => {

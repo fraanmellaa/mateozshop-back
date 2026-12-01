@@ -307,8 +307,8 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     // enlace en Twitch); baneados, silencio.
     if (!context.user) {
       const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
-      // A quien pregunta por sus puntos se le dice también sin directo.
-      await reply(context, `${who} vincula tu cuenta ${where}`, command.type === "points" ? QUERY : {});
+      // Se le dice también sin directo: !bet y !paga valen sin directo.
+      await reply(context, `${who} vincula tu cuenta ${where}`, QUERY);
       return;
     }
     if (context.user.is_banned) return;
