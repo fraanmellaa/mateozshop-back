@@ -20,7 +20,7 @@ export async function POST(
       );
     }
 
-    const { message } = await request.json();
+    const { message } = (await request.json().catch(() => null)) ?? {};
 
     if (typeof message !== "string" || message.trim() === "") {
       return NextResponse.json(

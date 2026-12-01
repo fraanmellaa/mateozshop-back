@@ -22,7 +22,8 @@ export async function POST(request: NextRequest) {
   if (!(await requireAdmin())) return adminUnauthorized();
 
   try {
-    const body = await request.json();
+    // JSON roto → 400 (cae en la validación de abajo), no 500.
+    const body = (await request.json().catch(() => null)) ?? {};
     const { title, image, cost, start_at, end_at, sendable, codes, rules } = body;
 
     if (
