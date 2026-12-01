@@ -6,7 +6,8 @@ import { safeEqual } from "@/lib/env";
 
 // Rutas de API que no pasan por el bearer global: son públicas o cada handler
 // verifica su propia credencial (JWT de extensión, CRON_SECRET, secreto de tarea).
-const PUBLIC_API_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/kick/live"];
+// /api/overlay/rotativo: datos públicos del overlay giratorio del directo.
+const PUBLIC_API_PATHS = ["/api/auth/login", "/api/auth/logout", "/api/kick/live", "/api/overlay/rotativo"];
 // Los webhooks (Kick, Twitch, Telegram) los firma la plataforma de origen: cada
 // handler verifica esa firma o secreto.
 // El Stream Deck y los overlays de OBS llevan su propia clave en la URL.
