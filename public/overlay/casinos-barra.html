@@ -1,0 +1,144 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>MateoZ · Barra de casinos</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet">
+<!--
+  Barra giratoria de casinos y bonos. Fuente de navegador en OBS con proporción 840x200
+  (p. ej. 840x200 o 715x170). Se escala sola al ancho de la fuente.
+  Casinos de /api/overlay/casinos (los mismos y en el mismo orden que /bonuses para España).
+  Parámetros: ?api=https://panel.mateoz.com (por defecto) · &seg=8 · &demo=1 · &fondo=1
+-->
+<style>
+:root{--t:#e8ecf4;--m:#8a93a6;--gold:#ffb020;--gg:linear-gradient(180deg,#ffe08a,#ffb020 55%,#e7900b)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent;overflow:hidden}
+body.fondo{background:linear-gradient(135deg,#3a2a5a,#1d4a6b 40%,#c9a46b 75%,#e8e3d9)}
+body{font-family:Rubik,sans-serif;color:var(--t)}
+#stage{width:840px;height:200px;position:relative;transform-origin:0 0}
+/* Misma tarjeta que el rotativo de premios: fondo oscuro solo dentro del marco, esquinas transparentes */
+.marco{position:absolute;left:6px;right:6px;top:22px;bottom:6px;border-radius:20px;border:2px solid #ffb020;background:linear-gradient(180deg,#111723f2,#0b0f18f2);overflow:hidden;
+  box-shadow:0 0 0 1px #ffb02033,0 0 24px #ffb02055,inset 0 0 24px #ffb02026}
+.tag{position:absolute;top:22px;left:30px;z-index:3;background:var(--gg);color:#1a1205;font-weight:800;
+  font-size:13px;letter-spacing:1.2px;padding:5px 12px 6px;border-radius:0 0 9px 9px;text-transform:uppercase;white-space:nowrap}
+.dots{position:absolute;bottom:20px;right:26px;display:flex;gap:5px;z-index:3}
+.dots i{width:6px;height:6px;border-radius:50%;background:#ffffff40}.dots i.on{background:var(--gold);width:16px;border-radius:4px}
+.s{position:absolute;inset:0;opacity:0;transform:translateY(10px);transition:opacity .45s ease,transform .45s ease}
+.s.on{opacity:1;transform:none}
+/* Alturas fijas: el logo, el bono y "Consíguelo" salen siempre en el mismo sitio */
+.z{position:absolute;display:flex;align-items:center}
+.zl{left:22px;width:230px;top:46px;height:118px;justify-content:center}
+.sep{position:absolute;left:266px;top:52px;height:106px;width:2px;background:linear-gradient(180deg,transparent,#ffb02088,transparent)}
+.zo{left:290px;right:30px;top:44px;height:86px}.zo .of{width:100%}
+.zc{left:290px;top:140px;height:32px}
+.halo{position:absolute;left:20px;top:30px;width:240px;height:160px;background:radial-gradient(ellipse,#ffb02030,transparent 68%);pointer-events:none}
+.logo{object-fit:contain;filter:drop-shadow(0 0 1px #000) drop-shadow(0 3px 8px #000c)}
+.nom{font-weight:900;font-size:30px;text-align:center}
+.of{font-weight:900;font-size:40px;line-height:1.05;letter-spacing:-.3px;color:#fff;text-shadow:0 2px 0 #000,0 0 10px #000c}
+.of em{font-style:normal;text-shadow:none;background:var(--gg);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #000)}
+.cta{font-size:15px;font-weight:700;color:var(--t);background:#0b0f18b3;border:1px solid #ffb02088;border-radius:10px;padding:6px 12px;white-space:nowrap}
+.cta b{background:var(--gg);-webkit-background-clip:text;background-clip:text;color:transparent}
+.barra{position:absolute;left:290px;right:120px;bottom:22px;height:3px;border-radius:3px;background:#ffffff1f;overflow:hidden;z-index:3;display:none}
+.barra i{display:block;height:100%;width:0;background:var(--gg)}
+</style></head><body>
+<div id="stage"><div class="marco"></div><span class="tag" id="tag"></span><div class="dots" id="dots"></div><div class="barra"><i id="barra"></i></div></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const API = (Q.get('api') || 'https://panel.mateoz.com').replace(/\/$/, '');
+const SEG = Math.max(4, Number(Q.get('seg')) || 9) * 1000;   // igual que el rotativo: rotan a la vez
+if (Q.get('fondo')) document.body.classList.add('fondo');
+
+const stage = document.getElementById('stage');
+const fit = () => { stage.style.transform = `scale(${Math.min(innerWidth / 840, innerHeight / 200)})`; };
+addEventListener('resize', fit); fit();
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Cifras en dorado: "30€", "200%", "50 tiradas", "88 giros".
+const oro = t => esc(t).replace(/(\d[\d.,]*\s?(?:€|%)|\d+\s(?:tiradas|giros))/gi, '<em>$1</em>');
+
+// Logos con márgenes distintos: se recorta el hueco transparente para que todos midan igual.
+const logos = new Map();
+async function recortar(url) {
+  if (!url || logos.has(url)) return;
+  logos.set(url, url);
+  try {
+    const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; await im.decode();
+    const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas');
+    c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, W, H).data;
+    let a = W, b = H, e = -1, f = -1;
+    for (let y = 0; y < H; y += 2) for (let i = 0; i < W; i += 2)
+      if (d[(y * W + i) * 4 + 3] > 24) { if (i < a) a = i; if (i > e) e = i; if (y < b) b = y; if (y > f) f = y; }
+    if (e < 0 || (a <= 2 && b <= 2 && e >= W - 3 && f >= H - 3)) return;
+    const o = document.createElement('canvas'); o.width = e - a + 1; o.height = f - b + 1;
+    o.getContext('2d').drawImage(im, a, b, o.width, o.height, 0, 0, o.width, o.height);
+    logos.set(url, o.toDataURL('image/png'));
+  } catch (err) { /* sin CORS: logo tal cual */ }
+}
+
+let casinos = [];
+async function cargar() {
+  if (Q.get('demo')) return demo();
+  try {
+    const j = await (await fetch(API + '/api/overlay/casinos', { cache: 'no-store' })).json();
+    if (j.ok) { await Promise.all(j.casinos.map(c => recortar(c.logo))); casinos = j.casinos; }
+  } catch (e) { /* sin red: se queda con lo último */ }
+}
+function demo() {
+  if (casinos.length) return;
+  const S = 'https://vpxrcnkymhnzsafutnic.supabase.co/storage/v1/object/public/bonus-logos/';
+  casinos = [
+    { casino: 'Casino Barcelona', bono: '30€ sin depósito + 200%', logo: S + 'a86a4e01-06d6-48a0-b9ee-7f959579075e.png' },
+    { casino: 'Casino Gran Madrid', bono: '30€ sin depósito + 200%', logo: S + '182c7313-83e1-41e3-a3ee-e455a8c43333.png' },
+    { casino: 'Betfair', bono: '200 tiradas jugando 30€', logo: S + '0530f0cc-bf04-4b45-8420-f6a546065817.png' },
+    { casino: 'DAZNBet', bono: '200% hasta 200€ + hasta 150€ extra', logo: S + '8f8f1e7b-7b5d-46e1-810c-82696c71505f.png' },
+  ];
+  return Promise.all(casinos.map(c => recortar(c.logo)));
+}
+
+// Logos con la misma presencia: los alargados más anchos, los cuadrados más altos.
+function tamLogo(url) {
+  return new Promise(r => { const im = new Image(); im.onload = () => {
+    const ar = im.naturalWidth / im.naturalHeight; let h = Math.sqrt(14000 / ar), w = h * ar;
+    if (w > 220) { w = 220; h = w / ar; } if (h > 92) { h = 92; w = h * ar; }
+    r(`width:${Math.round(w)}px;height:${Math.round(h)}px`); }; im.onerror = () => r('height:70px'); im.src = url; });
+}
+async function pantalla(c, k) {
+  const el = document.createElement('div');
+  el.className = 's';
+  const src = logos.get(c.logo) || c.logo;
+  const logo = c.logo ? `<img class="logo" src="${esc(src)}" style="${await tamLogo(src)}" alt="">` : `<div class="nom">${esc(c.casino)}</div>`;
+  el.innerHTML = `<div class="halo"></div><div class="z zl">${logo}</div><div class="sep"></div><div class="z zo"><div class="of">${oro(c.bono)}</div></div><div class="z zc"><div class="cta">Consíguelo en <b>mateoz.com</b></div></div>`;
+  return el;
+}
+// Ofertas largas: la letra baja hasta que quepa en dos líneas.
+function encajar(el) {
+  const of = el.querySelector('.of'); let f = 40;
+  while ((of.offsetHeight > 86 || of.scrollWidth > 520) && f > 22) of.style.fontSize = (--f) + 'px';
+}
+
+let i = -1, actual = null;
+async function siguiente() {
+  if (!casinos.length) return;
+  i = Math.floor(Date.now() / SEG) % casinos.length;   // por reloj, sincronizado con el rotativo
+  const el = await pantalla(casinos[i], i);
+  stage.appendChild(el); encajar(el);
+  // Etiqueta: TOP 1-3 como en la web; el resto, "Bono de bienvenida".
+  document.getElementById('tag').textContent = i < 3 ? `Top ${i + 1} · Bono de bienvenida` : 'Bono de bienvenida';
+  document.getElementById('dots').innerHTML = casinos.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+  const b = document.getElementById('barra');
+  b.style.transition = 'none'; b.style.width = '0';
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('on'); b.style.transition = `width ${SEG}ms linear`; b.style.width = '100%'; }));
+  if (actual) { const v = actual; v.classList.remove('on'); setTimeout(() => v.remove(), 500); }
+  actual = el;
+}
+
+(async () => {
+  await cargar();
+  if (document.fonts) await document.fonts.ready;
+  siguiente();
+  const tic = () => setTimeout(() => { siguiente(); tic(); }, SEG - Date.now() % SEG + 30);
+  tic();
+  setInterval(cargar, 5 * 60 * 1000);
+})();
+</script>
+</body></html>

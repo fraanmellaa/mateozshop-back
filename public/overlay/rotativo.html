@@ -1,0 +1,227 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>MateoZ · Overlay giratorio</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<!--
+  Overlay giratorio del directo. Fuente de navegador en OBS con la proporción 600x180
+  (p. ej. 600x180, 800x240 o 1200x360): se escala solo al ancho de la fuente.
+  Parámetros:  ?api=https://panel.mateoz.com  (por defecto)
+               &seg=9       segundos por pantalla
+               &demo=1      datos de ejemplo, sin back
+               &fondo=1     fondo gris para verlo en el navegador
+-->
+<style>
+:root{--t:#e8ecf4;--m:#8a93a6;--gold:#ffb020;--gg:linear-gradient(180deg,#ffe08a,#ffb020 55%,#e7900b)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent;overflow:hidden}
+body.fondo{background:#2b2f38}
+body{font-family:Rubik,sans-serif;color:var(--t)}
+#stage{width:600px;height:180px;position:relative;transform-origin:0 0}
+/* El marco queda fijo; solo cambia el contenido, con un fundido suave */
+.slot{position:absolute;inset:0;opacity:0;transform:translateY(6px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.slot.off{transform:translateY(-4px)}
+.slot.on{opacity:1;transform:none}
+.w{position:absolute;left:0;right:0;bottom:0;height:150px;border-radius:18px;background:linear-gradient(180deg,#111723f2,#0b0f18f2);border:2px solid #ffb020;box-shadow:0 0 0 1px #ffb02033,0 0 24px #ffb02040}
+.tag{position:absolute;top:28px;left:24px;z-index:5;background:var(--gg);color:#1a1205;font-weight:800;font-size:12px;letter-spacing:1px;padding:4px 10px 5px;border-radius:0 0 8px 8px;text-transform:uppercase}
+.dots{position:absolute;bottom:12px;right:18px;display:flex;gap:5px;z-index:3}.dots i{width:6px;height:6px;border-radius:50%;background:#ffffff26}.dots i.on{background:var(--gold);width:16px;border-radius:4px}
+.gold{background:var(--gg);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--m);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub b{color:var(--t)}
+.big{font-size:26px;font-weight:800;line-height:1.05}
+.one{white-space:nowrap;overflow:hidden}
+.pic{position:absolute;z-index:2;object-fit:contain;filter:drop-shadow(0 8px 14px #000a)}
+/* Foto de la tienda (960x540, fondo transparente) */
+.foto{position:absolute;z-index:2;background:center/contain no-repeat;filter:drop-shadow(0 8px 14px #000c)}
+.foto.marco{background-size:cover;border:2px solid #ffb020;border-radius:12px;box-shadow:0 0 14px #ffb02040;filter:none;height:auto!important;aspect-ratio:16/9;top:64px!important}
+.halo{position:absolute;left:12px;bottom:2px;width:190px;height:150px;border-radius:18px 0 0 18px;background:radial-gradient(circle at 50% 60%,#ffb02033,transparent 65%)}
+.puja{position:absolute;left:226px;right:22px;top:46px;bottom:18px;display:flex;flex-direction:column;justify-content:space-between}
+.pts{font-size:38px;font-weight:900;line-height:1}.pts small{font-size:16px;margin-left:4px;-webkit-text-fill-color:#ffe08a}
+.line{display:flex;align-items:flex-end;gap:12px}.line>div:first-child{min-width:0}
+.end{margin-left:auto;text-align:right;flex:none}.end span{display:block;font-size:11px;color:var(--m);text-transform:uppercase;letter-spacing:1px;font-weight:600}.end b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.pod{position:absolute;left:20px;right:20px;bottom:2px;display:flex;align-items:flex-end;justify-content:center;gap:8px;z-index:2}
+.st{width:150px;text-align:center}
+.st .nm{font-weight:700;font-size:15px;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .blk{border-radius:12px 12px 0 0;display:flex;flex-direction:column;align-items:center;padding-top:7px}
+.st .pos{font-size:24px;font-weight:900;line-height:1}.st .pt{font-size:13px;font-weight:700;margin-top:3px;opacity:.85}
+.s1 .blk{height:76px;background:var(--gg);color:#1a1205;box-shadow:0 0 18px #ffb02055}
+.s2 .blk{height:58px;background:linear-gradient(180deg,#eef1f6,#aab3c2);color:#141a24}
+.s3 .blk{height:48px;background:linear-gradient(180deg,#f0b07a,#b9672e);color:#2a1408}
+.s1 .nm{font-size:17px}.crown{width:30px;display:block;margin:0 auto 2px}
+.vipt{position:absolute;left:300px;right:22px;top:46px;bottom:18px;display:flex;flex-direction:column;justify-content:space-between}
+.cta{align-self:flex-start;white-space:nowrap;font-size:14px;font-weight:700;color:var(--t);background:#ffb0201a;border:1px solid #ffb02066;border-radius:9px;padding:6px 11px;margin-bottom:8px}
+.brand{position:absolute;left:30px;right:22px;bottom:0;height:150px;display:flex;align-items:center;gap:18px;z-index:2}
+.brand img{width:92px;filter:drop-shadow(0 4px 10px #ffb02055)}
+.url{font-size:48px;font-weight:900;letter-spacing:.5px;line-height:1}
+</style></head><body>
+<div id="stage"><div class="w"></div></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const API = (Q.get('api') || 'https://panel.mateoz.com').replace(/\/$/, '');
+const SEG = Math.max(4, Number(Q.get('seg')) || 9) * 1000;
+const COIN = 'https://mateoz.com/img/coin-puntos.webp';
+if (Q.get('fondo')) document.body.classList.add('fondo');
+
+
+// Las fotos de la tienda tienen márgenes distintos: se recorta el hueco
+// transparente para que todas queden centradas igual. Si no se puede, va la original.
+const recortes = new Map();
+const marcos = new Set();
+async function recortar(url) {
+  if (!url || recortes.has(url)) return;
+  recortes.set(url, url);
+  try {
+    const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; await im.decode();
+    const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas');
+    c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, W, H).data;
+    let a = W, b = H, e = -1, f = -1;
+    for (let y = 0; y < H; y += 2) for (let i = 0; i < W; i += 2)
+      if (d[(y * W + i) * 4 + 3] > 24) { if (i < a) a = i; if (i > e) e = i; if (y < b) b = y; if (y > f) f = y; }
+    if (e < 0) return;
+    // Foto sin transparencia (con fondo): se enseña entera dentro de un marco.
+    if (a <= 2 && b <= 2 && e >= W - 3 && f >= H - 3) { marcos.add(url); return; }
+    const o = document.createElement('canvas'); o.width = e - a + 1; o.height = f - b + 1;
+    o.getContext('2d').drawImage(im, a, b, o.width, o.height, 0, 0, o.width, o.height);
+    recortes.set(url, o.toDataURL('image/webp', 0.9));
+  } catch (err) { /* sin CORS o error: se queda la original */ }
+}
+const imagen = p => recortes.get(p.imagen) || p.imagen;
+const marco = p => marcos.has(p.imagen) ? ' marco' : '';
+
+const stage = document.getElementById('stage');
+const fit = () => { const s = innerWidth / 600; stage.style.transform = `scale(${s})`; };
+addEventListener('resize', fit); fit();
+
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const n = v => String(Math.round(Number(v || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lista = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1];
+const reloj = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
+
+let datos = null, desfase = 0;     // desfase = reloj del back - reloj local (s)
+const ahora = () => Date.now() / 1000 + desfase;
+
+// ---------- pantallas ----------
+function pPuja(p) {
+  const ganando = p.ganando
+    ? `Va ganando <b>${esc(p.ganando)}</b> · <b>mateoz.com</b>`
+    : `Aún sin pujas · puja en <b>mateoz.com</b>`;
+  const cifra = p.ganando ? p.puja : p.minima;
+  return `<div class="halo"></div><span class="tag">${p.vip ? 'Puja VIP en marcha' : 'Se está pujando'}</span>
+   ${imagen(p) ? `<div class="foto${marco(p)}" style="left:22px;top:56px;width:180px;height:106px;background-image:url('${esc(imagen(p))}')"></div>` : ''}
+   <div class="puja"><div class="big one fit">${esc(p.nombre)}</div>
+    <div class="line"><div><div class="pts gold">${n(cifra)}<small>${p.vip ? 'PTS VIP' : 'PTS'}</small></div>
+     <div class="sub" style="margin-top:6px">${ganando}</div></div>
+     <div class="end"><span>Cierra en</span><b data-cierra="${p.cierra}">${reloj(p.cierra - ahora())}</b></div></div></div>`;
+}
+function pTop(top) {
+  const t = [1,2,3].map(i => top.find(e => e.puesto === i));
+  const col = (e, cls, extra = '') => e ? `<div class="st ${cls}">${extra}<div class="nm">${esc(e.usuario)}</div><div class="blk"><div class="pos">${e.puesto}</div><div class="pt">${n(e.puntos)}${e.puesto === 1 ? ' pts' : ''}</div></div></div>` : '';
+  return `<span class="tag">Top del mes</span>
+   <div class="pod">${col(t[1],'s2')}${col(t[0],'s1',`<img class="crown" src="${COIN}">`)}${col(t[2],'s3')}</div>`;
+}
+function pVip(vip) {
+  const v = vip.slice(0, 3);
+  // Fotos de la tienda: la primera delante, en el centro.
+  const pos = [
+    'left:62px;top:52px;width:180px;height:116px;z-index:4',
+    'left:138px;top:56px;width:156px;height:104px;z-index:3',
+    'left:6px;top:56px;width:156px;height:104px;z-index:2',
+  ];
+  const tile = (p, st) => imagen(p) ? `<div class="foto${marco(p)}" style="${st};background-image:url('${esc(imagen(p))}')"></div>` : '';
+  const imgs = v.length === 1 ? tile(v[0], 'left:50px;top:52px;width:200px;height:112px') : v.map((p, i) => tile(p, pos[i])).join('');
+  const nombres = v.map((p, i) => i === 0 ? `<span class="gold">${esc(p.nombre)}</span>` : esc(p.nombre));
+  return `<div class="halo" style="width:290px"></div><span class="tag">Premios VIP · ${MESES[new Date().getMonth()]}</span>
+   ${imgs}<div class="vipt"><div class="big fit2">${lista(nombres)}</div>
+   <div class="cta">Entra en <span class="gold">mateoz.com</span> y consíguelos</div></div>`;
+}
+function pMarca() {
+  return `<span class="tag">Tienda de puntos</span>
+   <div class="brand"><img src="${COIN}"><div><div class="url">MATEOZ<span class="gold">.COM</span></div>
+   <div class="sub" style="margin-top:6px">Mira el directo, <b>gana puntos</b> y cámbialos por premios</div></div></div>`;
+}
+
+// Qué pantallas hay ahora, según los datos.
+function pantallas() {
+  const out = [];
+  const d = datos || {};
+  (d.pujas || []).filter(p => p.cierra > ahora()).slice(0, 3).forEach(p => out.push(pPuja(p)));
+  if ((d.top || []).length) out.push(pTop(d.top));
+  if ((d.vip || []).length) out.push(pVip(d.vip));
+  out.push(pMarca());
+  return out;
+}
+
+// Encoge el texto hasta que quepa.
+function encajar(el) {
+  el.querySelectorAll('.fit').forEach(t => { let f = 26; while (t.scrollWidth > t.clientWidth && f > 15) t.style.fontSize = (--f) + 'px'; });
+  el.querySelectorAll('.fit2').forEach(t => { let f = 26; const box = t.parentElement;
+    while ((t.scrollWidth > t.clientWidth || t.offsetHeight > 58) && f > 15) t.style.fontSize = (--f) + 'px'; });
+}
+
+let i = -1, actual = null;
+function siguiente() {
+  const lst = pantallas();
+  i = Math.floor(Date.now() / SEG) % lst.length;   // por reloj: cambia en el mismo segundo que casinos-barra
+  const el = document.createElement('div');
+  el.className = 'slot';
+  el.innerHTML = lst[i] + `<div class="dots">${lst.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>`;
+  stage.appendChild(el);
+  encajar(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+  if (actual) { const viejo = actual; viejo.classList.remove('on'); viejo.classList.add('off'); setTimeout(() => viejo.remove(), 900); }
+  actual = el;
+}
+
+// Cuenta atrás en vivo.
+setInterval(() => document.querySelectorAll('[data-cierra]').forEach(b => b.textContent = reloj(b.dataset.cierra - ahora())), 1000);
+
+// ---------- datos ----------
+async function cargar() {
+  if (Q.get('demo')) return demo();
+  try {
+    const r = await fetch(API + '/api/overlay/rotativo', { cache: 'no-store' });
+    const j = await r.json();
+    if (j.ok) { datos = j; desfase = j.ahora - Date.now() / 1000;
+      await Promise.all([...(j.pujas || []), ...(j.vip || [])].map(p => recortar(p.imagen))); }
+  } catch (e) { /* sin red: se queda con lo último y sigue rotando */ }
+}
+function demo() {
+  const C = 'https://d8j0ntlcm91z4.cloudfront.net/user_3HoR7lZmJlrpvrz2pCwm902ES08/';
+  const S = 'https://vpxrcnkymhnzsafutnic.supabase.co/storage/v1/object/public/bonus-logos/';
+  const ps5 = C + 'hf_20261201_115054_be632c25-3f9a-4302-a9f6-0c685100b8a7.png';
+  if (datos) return;
+  datos = {
+    pujas: [
+      { nombre: 'GTA VI (PS5)', imagen: S + '56955964-e0f9-4dda-88b7-483b9b84f092.webp', vip: false, puja: 7200, ganando: 'alvaro_23', minima: 7500, cierra: Date.now() / 1000 + 252 },
+      { nombre: 'Dorado CS2', imagen: S + '3288b645-a719-4020-9b73-504bfeb7656d.webp', vip: false, puja: 31500, ganando: 'kike99', minima: 32500, cierra: Date.now() / 1000 + 760 },
+      { nombre: 'PlayStation 50 €', imagen: S + '674df40c-7904-4857-9394-b37665faf7d7.webp', vip: false, puja: 6250, ganando: 'lucia.rs', minima: 6500, cierra: Date.now() / 1000 + 1385 }],
+    top: [{ puesto: 1, usuario: 'alvaro_23', puntos: 182400 }, { puesto: 2, usuario: 'lucia.rs', puntos: 151900 }, { puesto: 3, usuario: 'kike99', puntos: 139250 }],
+    vip: [{ nombre: 'PlayStation 5', imagen: ps5 },
+          { nombre: 'iPhone 18 Pro', imagen: C + 'hf_20261201_115055_21975792-8708-43a5-b23b-3b2bbe5e5909.png' },
+          { nombre: 'Apple Watch', imagen: C + 'hf_20261201_115054_2e3b1a56-a64f-47b6-9797-e62107c8238a.png' }],
+  };
+  return Promise.all([...datos.pujas, ...datos.vip].map(p => recortar(p.imagen)));
+}
+
+(async () => {
+  await cargar();
+  if (document.fonts) await document.fonts.ready;
+  // ?todas=1: todas las pantallas una debajo de otra, para revisarlas.
+  if (Q.get('todas')) {
+    stage.querySelector(':scope > .w').remove();
+    stage.style.cssText = 'transform:none;height:auto !important;display:flex;flex-direction:column;gap:16px;padding:16px';
+    pantallas().forEach((h, k, l) => { const el = document.createElement('div'); el.className = 'slot on';
+      el.style.position = 'relative'; el.style.height = '180px';
+      el.innerHTML = '<div class="w"></div>' + h + `<div class="dots">${l.map((_, j) => `<i class="${j === k ? 'on' : ''}"></i>`).join('')}</div>`;
+      stage.appendChild(el); encajar(el); });
+    document.documentElement.style.overflow = document.body.style.overflow = 'auto';
+    return;
+  }
+  siguiente();
+  const tic = () => setTimeout(() => { siguiente(); tic(); }, SEG - Date.now() % SEG + 30);
+  tic();
+  setInterval(cargar, 15000);
+})();
+</script>
+</body></html>
