@@ -75,6 +75,17 @@ export function clientIpFromHeaders(headers: Headers): string | null {
   return IP_PATTERN.test(value) ? value.toLowerCase() : null;
 }
 
+/**
+ * IP de quien llama directamente al back (la extensión): la pone Vercel y no se
+ * puede falsear. null si no viene o no parece una IP.
+ */
+export function directClientIp(headers: Headers): string | null {
+  const value = (headers.get("x-vercel-forwarded-for") ?? headers.get("x-real-ip") ?? headers.get("x-forwarded-for") ?? "")
+    .split(",")[0]
+    .trim();
+  return IP_PATTERN.test(value) ? value.toLowerCase() : null;
+}
+
 /** Apunta la IP desde la que actúa un usuario. Nunca lanza: es un dato de apoyo. */
 export async function recordUserIp(userId: number, ip: string | null): Promise<void> {
   if (!ip) return;
@@ -85,5 +96,50 @@ export async function recordUserIp(userId: number, ip: string | null): Promise<v
     }
   } catch (error) {
     console.error("Error recording user IP:", error instanceof Error ? error.message : "unknown");
+  }
+}
+
+export type SharedIp = {
+  ip: string;
+  lastSeen: number;
+  /** Otras cuentas que han usado esa misma IP. */
+  users: { id: number; username: string }[];
+};
+
+/**
+ * IPs de un usuario que también ha usado otra cuenta (ficha del usuario en el
+ * panel). Solo un aviso: una IP compartida puede ser una casa o un móvil (CGNAT).
+ * [] si falta la tabla (migración 0040) o algo falla.
+ */
+export async function getSharedIps(userId: number): Promise<SharedIp[]> {
+  try {
+    const db = getSupabaseAdmin();
+    const { data: mine, error } = await db
+      .from("user_ips")
+      .select("ip, last_seen")
+      .eq("user_id", userId)
+      .order("last_seen", { ascending: false })
+      .limit(50);
+    if (error || !mine?.length) return [];
+    const ips = (mine as Array<{ ip: string; last_seen: number }>).map((r) => r.ip);
+    const { data: others, error: othersError } = await db
+      .from("user_ips")
+      .select("ip, user_id, users(username)")
+      .in("ip", ips)
+      .neq("user_id", userId)
+      .limit(200);
+    if (othersError || !others?.length) return [];
+    const byIp = new Map<string, SharedIp["users"]>();
+    for (const row of others as unknown as Array<{ ip: string; user_id: number; users: { username: string } | { username: string }[] | null }>) {
+      const u = Array.isArray(row.users) ? row.users[0] : row.users;
+      const list = byIp.get(row.ip) ?? [];
+      list.push({ id: Number(row.user_id), username: u?.username ?? `#${row.user_id}` });
+      byIp.set(row.ip, list);
+    }
+    return (mine as Array<{ ip: string; last_seen: number }>)
+      .filter((r) => byIp.has(r.ip))
+      .map((r) => ({ ip: r.ip, lastSeen: Number(r.last_seen), users: byIp.get(r.ip)! }));
+  } catch {
+    return [];
   }
 }

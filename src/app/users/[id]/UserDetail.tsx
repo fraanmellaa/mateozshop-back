@@ -15,12 +15,18 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
+import type { SharedIp } from "@/app/utils/orders/duplicates";
 
 interface UserDetailProps {
   user: User;
+  /** IPs que también ha usado otra cuenta (aviso de multicuentas). */
+  sharedIps?: SharedIp[];
+  /** Minutos de directo vistos en total (null si no se han podido leer). */
+  watched?: number | null;
 }
 
-export default function UserDetail({ user }: UserDetailProps) {
+export default function UserDetail({ user, sharedIps = [], watched = null }: UserDetailProps) {
   const router = useRouter();
   const userDate = new Date(user.created_at);
   const formatSeconds = (ts: number | null) =>
@@ -258,6 +264,38 @@ export default function UserDetail({ user }: UserDetailProps) {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Multicuentas: minutos vistos e IP compartida */}
+      <div className="bg-card rounded-lg border border-border shadow-sm p-6">
+        <h2 className="text-lg font-semibold text-foreground mb-2">Multicuentas</h2>
+        <p className="text-sm text-muted-foreground">
+          Minutos de directo vistos en total:{" "}
+          <span className="font-medium text-foreground">{watched === null ? "—" : watched.toLocaleString("es-ES")}</span>
+        </p>
+        {sharedIps.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Ninguna otra cuenta ha usado sus IPs.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm font-medium text-amber-500">
+              ⚠ IP compartida con otras cuentas (puede ser la misma casa o una red móvil)
+            </p>
+            {sharedIps.map((s) => (
+              <div key={s.ip} className="text-sm">
+                <span className="font-mono">{s.ip}</span>
+                <span className="text-muted-foreground"> · última vez {formatSeconds(s.lastSeen)} · </span>
+                {s.users.map((u, i) => (
+                  <span key={u.id}>
+                    {i > 0 && ", "}
+                    <Link className="underline" href={`/users/${u.id}`}>
+                      {u.username}
+                    </Link>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Acciones rápidas */}

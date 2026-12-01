@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { accountErrorResponse } from "@/app/utils/accounts";
 import { assertAdult } from "@/app/utils/accounts/adult";
 import { findEconomyUser } from "@/app/utils/economy/db";
 import { extensionError, requireExtensionUser } from "@/app/utils/extensionAuth";
+import { directClientIp, recordUserIp } from "@/app/utils/orders/duplicates";
 import { extensionOk } from "@/app/utils/games/http";
 import { RATE_RULES, rateLimit } from "@/app/utils/rateLimit";
 import {
@@ -33,9 +34,15 @@ export async function POST(request: NextRequest) {
 
     const { predictionId, option, number } = parsed.data;
     await voteStreamPrediction(user.id, { predictionId, option, number }, "web");
+    // IP (aviso de cuentas repetidas en el panel), en segundo plano.
+    const ip = directClientIp(request.headers);
+    if (ip) after(() => recordUserIp(user.id, ip));
     return extensionOk({ prediction: await getCurrentStreamPrediction(user.id) });
   } catch (error) {
-    if (error instanceof StreamPredictionError) return extensionError(error.code, error.status);
+    if (error instanceof StreamPredictionError) {
+      // MIN_WATCH lleva `minutes` (los que hacen falta).
+      return NextResponse.json({ success: false, error: error.code, ...error.extra }, { status: error.status });
+    }
     const account = accountErrorResponse(error);
     if (account) return account;
     console.error("Extension: error voting stream prediction:", error);

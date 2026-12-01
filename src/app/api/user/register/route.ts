@@ -1,7 +1,8 @@
+import { clientIpFromHeaders, recordUserIp } from "@/app/utils/orders/duplicates";
 import { createUser, toPublicUser } from "@/app/utils/users";
 import { defaultDiscordAvatar, storedEmail } from "@/app/utils/users/register";
 
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
 
@@ -50,6 +51,11 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    // IP con la que entra (la reenvía la web): solo para avisar en el panel de
+    // posibles cuentas repetidas. En segundo plano; nunca frena el login.
+    const clientIp = clientIpFromHeaders(request.headers);
+    if (clientIp) after(() => recordUserIp(Number(user.id), clientIp));
 
     return NextResponse.json({ success: true, data: toPublicUser(user) });
   } catch (error) {

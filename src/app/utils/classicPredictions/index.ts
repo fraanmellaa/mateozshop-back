@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { watchRequirement } from "@/app/utils/accounts/watchTime";
 import { announceNotice, claimNotice } from "@/app/utils/chat/announce";
 import { classicNotice } from "@/app/utils/chat/eventTexts";
 import { isResetBlocking } from "@/app/utils/economy/monthly";
@@ -576,6 +577,9 @@ export async function betClassicPrediction(
   input: { predictionId: number; option: number; amount: number; requestId: string; origin?: BetOrigin }
 ): Promise<{ balance: number }> {
   if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
+  // Contra multicuentas: hay que haber visto un mínimo de directo.
+  const required = await watchRequirement(userId);
+  if (required !== null) throw new ClassicPredictionError("MIN_WATCH", 403, { minutes: required });
 
   const common = {
     p_user_id: userId,
@@ -630,6 +634,9 @@ export async function betOpenClassicPrediction(
   input: { option: number; amount: number | null; all: boolean; requestId: string; origin: BetOrigin }
 ): Promise<OpenBetResult> {
   if (await isResetBlocking()) throw new ClassicPredictionError("GAMES_PAUSED", 409);
+  // Contra multicuentas: hay que haber visto un mínimo de directo.
+  const required = await watchRequirement(userId);
+  if (required !== null) throw new ClassicPredictionError("MIN_WATCH", 403, { minutes: required });
 
   const data = await rpcWithOrigin<Record<string, unknown>>(
     "classic_prediction_chat_bet",

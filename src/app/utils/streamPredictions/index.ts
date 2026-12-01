@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { resetWatchTimeCache, watchRequirement } from "@/app/utils/accounts/watchTime";
 import { type PredictionSlot, setPredictionSlot } from "@/app/utils/classicPredictions";
 import { announceNotice, claimNotice } from "@/app/utils/chat/announce";
 import { bonusNotice } from "@/app/utils/chat/eventTexts";
@@ -83,11 +84,14 @@ export class StreamPredictionError extends Error {
   code: string;
   status: number;
 
-  constructor(code: string, status: number) {
+  extra: Record<string, unknown>;
+
+  constructor(code: string, status: number, extra: Record<string, unknown> = {}) {
     super(code);
     this.name = "StreamPredictionError";
     this.code = code;
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -184,6 +188,7 @@ export async function saveStreamPredictionSettings(
       { onConflict: "key" }
     );
   if (error) throw error;
+  resetWatchTimeCache();
   return parsed.data;
 }
 
@@ -469,6 +474,10 @@ export async function voteStreamPrediction(
   vote: Answer & { predictionId?: number },
   origin: BetOrigin = "web"
 ): Promise<StreamVote> {
+  // Contra multicuentas: hay que haber visto un mínimo de directo.
+  const required = await watchRequirement(userId);
+  if (required !== null) throw new StreamPredictionError("MIN_WATCH", 403, { minutes: required });
+
   if (vote.predictionId !== undefined) {
     await rpcWithOrigin(
       "stream_prediction_vote",

@@ -1,8 +1,9 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { z } from "zod";
 
 import { extensionError, signExtensionToken } from "@/app/utils/extensionAuth";
 import { extensionOk } from "@/app/utils/games/http";
+import { directClientIp, recordUserIp } from "@/app/utils/orders/duplicates";
 import { createUser, getUserByDiscordId } from "@/app/utils/users";
 import { requireEnv } from "@/lib/env";
 import { RATE_RULES, directIp, rateLimit } from "@/app/utils/rateLimit";
@@ -117,6 +118,9 @@ export async function POST(request: NextRequest) {
     const discordMe = await fetchDiscordMe(accessToken);
     const user = await upsertUserFromDiscord(discordMe);
     if (!user) return extensionError("INTERNAL_SERVER_ERROR", 500);
+    // IP del login (aviso de cuentas repetidas en el panel), en segundo plano.
+    const ip = directClientIp(request.headers);
+    if (ip) after(() => recordUserIp(Number(user.id), ip));
 
     return extensionOk({
       token: await signExtensionToken(discordMe.id),

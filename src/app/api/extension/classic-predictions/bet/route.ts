@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { accountErrorResponse } from "@/app/utils/accounts";
 import { assertAdult } from "@/app/utils/accounts/adult";
@@ -10,6 +10,7 @@ import {
 import { classicBetSchema, optionOf } from "@/app/utils/classicPredictions/schema";
 import { findEconomyUser } from "@/app/utils/economy/db";
 import { extensionError, requireExtensionUser } from "@/app/utils/extensionAuth";
+import { directClientIp, recordUserIp } from "@/app/utils/orders/duplicates";
 import { extensionOk } from "@/app/utils/games/http";
 import { RATE_RULES, rateLimit } from "@/app/utils/rateLimit";
 
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
       option: optionOf(parsed.data) ?? 0,
       origin: "web",
     });
+    // IP (aviso de cuentas repetidas en el panel), en segundo plano.
+    const ip = directClientIp(request.headers);
+    if (ip) after(() => recordUserIp(user.id, ip));
     // Los puntos ya están cobrados: si la lectura de después falla, no se
     // responde con error (el cliente repintaría con el siguiente sondeo).
     const list = await listClassicPredictionsForUser(user.id).catch(() => null);

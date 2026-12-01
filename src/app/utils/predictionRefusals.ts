@@ -20,7 +20,8 @@ export type Motivo =
   | "MINIMO"
   | "MAXIMO"
   | "YA_VOTADO"
-  | "PAUSA";
+  | "PAUSA"
+  | "MINUTOS";
 
 export type Refusal = { motivo: Motivo; mensaje: string; status: number };
 
@@ -30,6 +31,12 @@ export const NOT_LINKED: Refusal = { motivo: "NO_VINCULADO", mensaje: "vincula t
 export const BANNED: Refusal = { motivo: "BANEADO", mensaje: "tu cuenta no puede participar", status: 403 };
 /** Igual que en la extensión: para apostar o votar hay que haber confirmado en la web que es mayor de 18. */
 export const ADULT_REQUIRED: Refusal = { motivo: "MAYOR_EDAD", mensaje: "confirma en la web que eres mayor de edad", status: 403 };
+/** Contra multicuentas: hace falta haber visto un mínimo de directo (ajuste del admin). */
+export function watchTimeRefusal(minutes: unknown): Refusal {
+  const n = Number(minutes) > 0 ? Math.round(Number(minutes)) : 60;
+  return { motivo: "MINUTOS", mensaje: `necesitas haber visto ${fmt(n)} min de directo para participar`, status: 403 };
+}
+
 export const TOO_FAST: Refusal = { motivo: "PAUSA", mensaje: "vas muy rápido, espera unos segundos", status: 429 };
 
 /**
@@ -73,6 +80,8 @@ export function betRefusal(error: unknown, amount: number | null, balance: numbe
         mensaje: balance === null ? "no tienes puntos suficientes" : `no tienes puntos (tienes ${fmt(balance)})`,
         status: 409,
       };
+    case "MIN_WATCH":
+      return watchTimeRefusal(error.extra.minutes);
     case "GAMES_PAUSED":
       return { motivo: "PAUSA", mensaje: "las apuestas están en pausa, prueba en un rato", status: 409 };
     case "USER_BANNED":
@@ -93,6 +102,8 @@ export function voteRefusal(error: unknown): Refusal | null {
       return { motivo: "SIN_PREDICCION", mensaje: "no hay ninguna predicción abierta", status: 404 };
     case "PREDICTION_CLOSED":
       return { motivo: "CERRADA", mensaje: "la votación está cerrada", status: 409 };
+    case "MIN_WATCH":
+      return watchTimeRefusal(error.extra.minutes);
     case "ALREADY_VOTED":
       return { motivo: "YA_VOTADO", mensaje: "ya has puesto tu número", status: 409 };
     case "INVALID_VOTE":

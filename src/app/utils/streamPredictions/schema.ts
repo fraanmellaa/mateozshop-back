@@ -15,6 +15,11 @@ export const streamPredictionSettingsSchema = z.object({
   winnerPoints: int(1, 1_000_000),
   /** Predicciones como mucho en un mismo directo. 0 = desactivadas. */
   maxPerStream: int(0, 20),
+  /**
+   * Minutos de directo vistos en total que hacen falta para votar aquí y para
+   * apostar en las Classic (contra multicuentas). 0 = sin mínimo.
+   */
+  minWatchMinutes: int(0, 6000),
 });
 
 export type StreamPredictionSettings = z.infer<typeof streamPredictionSettingsSchema>;
@@ -22,6 +27,7 @@ export type StreamPredictionSettings = z.infer<typeof streamPredictionSettingsSc
 export const DEFAULT_STREAM_PREDICTION_SETTINGS: StreamPredictionSettings = {
   winnerPoints: 2500,
   maxPerStream: 2,
+  minWatchMinutes: 60,
 };
 
 export const STREAM_PREDICTION_KINDS = ["options", "number"] as const;

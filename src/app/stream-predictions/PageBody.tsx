@@ -89,6 +89,7 @@ export default function PageBody({
   // Ajustes
   const [winnerPoints, setWinnerPoints] = useState(String(settings.winnerPoints));
   const [maxPerStream, setMaxPerStream] = useState(String(settings.maxPerStream));
+  const [minWatchMinutes, setMinWatchMinutes] = useState(String(settings.minWatchMinutes));
 
   // Nueva predicción
   const [question, setQuestion] = useState("");
@@ -124,6 +125,7 @@ export default function PageBody({
         send("/api/admin/stream-predictions/settings", "PUT", {
           winnerPoints: Number(winnerPoints),
           maxPerStream: Number(maxPerStream),
+          minWatchMinutes: Number(minWatchMinutes),
         }),
       "No se han guardado los ajustes"
     );
@@ -226,12 +228,26 @@ export default function PageBody({
               onChange={(e) => setMaxPerStream(e.target.value)}
             />
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="sp-watch">Minutos vistos para participar</Label>
+            <Input
+              id="sp-watch"
+              type="number"
+              min={0}
+              max={6000}
+              className="w-40"
+              value={minWatchMinutes}
+              onChange={(e) => setMinWatchMinutes(e.target.value)}
+            />
+          </div>
           <Button variant="outline" disabled={busy} onClick={saveSettings}>
             Guardar ajustes
           </Button>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           El importe se fija al abrir cada predicción: cambiarlo aquí solo afecta a las siguientes.
+          Minutos vistos: los que una cuenta tiene que haber visto de directo en total para votar aquí y
+          apostar en las Classic (contra multicuentas; 0 = sin mínimo).
         </p>
       </div>
 
