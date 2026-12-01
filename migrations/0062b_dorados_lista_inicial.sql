@@ -2,7 +2,7 @@
 -- Se puede ejecutar más de una vez: solo mete los que no estén (mismo nombre y acabado).
 -- Peso para ganar: medios 80 % (9 × 8,888…), baratos 19,9997 % (10 × 1,99997), tops 0,0001 % cada uno.
 -- Sin desgaste (no se enseña en ningún sitio).
--- strip_weight solo es cuánto se ve en la tira (baratos 100, medios 10, tops 6). Unidades 0 hasta que Mateo diga.
+-- strip_weight solo es cuánto se ve en la tira (baratos 100, medios 10, tops 15). Unidades 0 hasta que Mateo diga.
 INSERT INTO golden_knives (name, finish, wear, image, weight, strip_weight, units, position, created_at, updated_at)
 SELECT v.name, v.finish, v.wear, v.image, v.weight, v.strip_weight, 0, v.position, extract(epoch FROM now())::integer, extract(epoch FROM now())::integer
   FROM (VALUES
@@ -25,8 +25,8 @@ SELECT v.name, v.finish, v.wear, v.image, v.weight, v.strip_weight, 0, v.positio
     ('Esqueleto', 'Safari Mesh', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1I5PeibbBiLs-AHlidxP1-j_VoQRa_nBovp3PSyd6qdSqePQEhDpJ5E-cI5kK5kIe2Zrzh4Qza2I9Fyiys2i1N7Xpv_a9cBuq3CrbI', 8.8888888889::numeric, 10, 17),
     ('Stiletto', 'Safari Mesh', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1I-_uibbB5L8-AHlidxP1-j_VoQRa_nBovp3OEzoyhI3nBP1AlX5AkF7VZtRG6kd2xM7vj7lCIjoNDxSj_h34d6Hpt_a9cBqAgwT_I', 8.8888888889::numeric, 10, 18),
     ('Talon', 'Safari Mesh', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1M5vahf6lsK_WBMXSA_uNzo-lWWyi9qhEutDWR1ImueHmRbwFzCJF5RO8OtRXpkNyzM-rn51aP2YpEyS73ii5Auits6u0cEf1yj0RX76A', 8.8888888889::numeric, 10, 19),
-    ('M9 Bayoneta', 'Diente de tigre', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Wts2sab1iLvWHMWae_vp_t-R7cCahlBMgtgKJk4jxNWWTa1QhDMMmQOMJ5BPtkYHuM-KwsVTYjIoQy3n-iStL7yxj57wDB_cs5OSJ2H8uCzPz', 0.0001::numeric, 6, 20),
-    ('Karambit', 'Doppler (Fase 1)', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Q7uCvZaZkNM-SA1iUzv5mvOR7cDm7lA4i4gKJk4jxNWXFb1cpDJR2FOFbsBTql9bjYbzq7gPZiN1MxH7_2ytNuCdpte1UB_Ui5OSJ2GbkVqni', 0.0001::numeric, 6, 21),
-    ('Mariposa', 'Doppler (Fase 1)', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Z-ua6bbZrLOmsD2qvxeFmoO1sXRajnRw0tmy6lob-KT-JOgRzAsZ3RuNfs0a5x9HhYuLj4gbbg99NySr6iy4d6C9t4r0EUqF0qLqX0V8wFp5G5A', 0.0001::numeric, 6, 22)
+    ('M9 Bayoneta', 'Diente de tigre', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Wts2sab1iLvWHMWae_vp_t-R7cCahlBMgtgKJk4jxNWWTa1QhDMMmQOMJ5BPtkYHuM-KwsVTYjIoQy3n-iStL7yxj57wDB_cs5OSJ2H8uCzPz', 0.0001::numeric, 15, 20),
+    ('Karambit', 'Doppler (Fase 1)', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Q7uCvZaZkNM-SA1iUzv5mvOR7cDm7lA4i4gKJk4jxNWXFb1cpDJR2FOFbsBTql9bjYbzq7gPZiN1MxH7_2ytNuCdpte1UB_Ui5OSJ2GbkVqni', 0.0001::numeric, 15, 21),
+    ('Mariposa', 'Doppler (Fase 1)', NULL, 'https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL6kJ_m-B1Z-ua6bbZrLOmsD2qvxeFmoO1sXRajnRw0tmy6lob-KT-JOgRzAsZ3RuNfs0a5x9HhYuLj4gbbg99NySr6iy4d6C9t4r0EUqF0qLqX0V8wFp5G5A', 0.0001::numeric, 15, 22)
   ) AS v(name, finish, wear, image, weight, strip_weight, position)
  WHERE NOT EXISTS (SELECT 1 FROM golden_knives g WHERE g.name = v.name AND g.finish IS NOT DISTINCT FROM v.finish);
