@@ -604,6 +604,21 @@ export type OpenBetResult = {
 };
 
 /**
+ * Si hay más de una Classic abierta, el título de `id` (para decir en el chat y
+ * en Discord a cuál ha ido la jugada); con una sola, null. Nunca lanza.
+ */
+export async function classicTitleIfSeveralOpen(id: number): Promise<string | null> {
+  try {
+    const { data, error } = await getSupabaseAdmin().from("classic_predictions").select("id, title").eq("status", "open");
+    if (error || !data || data.length < 2) return null;
+    const row = (data as Array<{ id: number; title: string }>).find((p) => Number(p.id) === id);
+    return row?.title ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Jugada sin decir a qué predicción (`!bet A 500` en el chat, el bot de
  * Discord): va a la última abierta en la que aún se puede jugar. Mismas reglas
  * que desde la extensión. `requestId` sale del id del mensaje o de la

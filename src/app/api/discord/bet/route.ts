@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { betOpenClassicPrediction } from "@/app/utils/classicPredictions";
+import { betOpenClassicPrediction, classicTitleIfSeveralOpen } from "@/app/utils/classicPredictions";
 import { CLASSIC_MAX_BET_LIMIT, classicIndexOfLetter } from "@/app/utils/classicPredictions/schema";
 import { botError, botOk, botRefusal, isDiscordId, refuseBotRequest, requireDiscordPlayer } from "@/app/utils/discord/bot";
 import { TOO_FAST, betRefusal } from "@/app/utils/predictionRefusals";
@@ -51,7 +51,9 @@ export async function POST(request: NextRequest) {
         requestId,
         origin: "discord",
       });
-      return botOk({ apostado: bet.added, total: bet.amount, opcion: opcion.toUpperCase(), saldo: bet.balance });
+      // Con varias Classic abiertas, a cuál ha ido (la más nueva), para decirlo.
+      const prediccion = await classicTitleIfSeveralOpen(bet.predictionId);
+      return botOk({ apostado: bet.added, total: bet.amount, opcion: opcion.toUpperCase(), saldo: bet.balance, ...(prediccion ? { prediccion } : {}) });
     } catch (error) {
       const refusal = betRefusal(error, amount, user.points);
       if (refusal) return botRefusal(refusal);
