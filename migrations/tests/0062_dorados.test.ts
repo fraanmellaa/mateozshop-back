@@ -54,7 +54,7 @@ describe("0062 · Dorados", () => {
     const r = await one<{ prize_name: string; needs_purchase: boolean; knife: { id: number } }>(
       `SELECT open_loot_box_golden(7, 1, 10, ${FAIR}, 1) r`
     );
-    expect(r.prize_name).toBe("Navaja | Safari Mesh (Casi nuevo)");
+    expect(r.prize_name).toBe("Navaja | Safari Mesh (Casi nuevo)"); // con desgaste puesto a mano
     expect(r.needs_purchase).toBe(false);
     expect(Number(r.knife.id)).toBe(1);
     const row = (await db.query<{ prize_name: string; golden_knife_id: string; needs_purchase: boolean; status: string }>(

@@ -141,6 +141,33 @@ export const toPublicKnife = (k: GoldenKnife): PublicKnife => ({
   strip_weight: k.strip_weight,
 });
 
+// ───────────── ¿se publican las probabilidades? (app_settings «golden_knives») ─────────────
+
+const SETTINGS_KEY = "golden_knives";
+
+/** Si la web enseña la probabilidad de cada cuchillo. Apagado por defecto. */
+export async function getShowKnifeChances(): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from("app_settings").select("value").eq("key", SETTINGS_KEY).limit(1);
+  if (error) return false;
+  return (data?.[0]?.value as { showChances?: unknown } | undefined)?.showChances === true;
+}
+
+export async function setShowKnifeChances(show: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("app_settings")
+    .upsert({ key: SETTINGS_KEY, value: { showChances: show }, updated_at: nowSeconds() }, { onConflict: "key" });
+  if (error) throw error;
+}
+
+/** Lista para la web; con `withChances`, la probabilidad de cada uno en % (peso / suma de pesos). */
+export function publicKnives(knives: GoldenKnife[], withChances: boolean): Array<PublicKnife & { chance?: number }> {
+  const total = knives.reduce((sum, k) => sum + k.weight, 0);
+  return knives.map((k) => ({
+    ...toPublicKnife(k),
+    ...(withChances && total > 0 ? { chance: (k.weight / total) * 100 } : {}),
+  }));
+}
+
 /** Sorteo del cuchillo, con el mismo generador verificable de la caja (cursor 2). */
 export function drawKnife<T extends { weight: number }>(knives: T[], uniform: Uniform): T | null {
   return pickByWeight(knives.filter((k) => k.weight > 0), uniform, 2);

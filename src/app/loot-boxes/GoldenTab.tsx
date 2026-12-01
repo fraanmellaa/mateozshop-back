@@ -40,6 +40,8 @@ export default function GoldenTab() {
   const [knives, setKnives] = useState<GoldenKnife[]>([]);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [loading, setLoading] = useState(true);
+  // Enseñar la probabilidad de cada cuchillo en la web (apagado por defecto).
+  const [showChances, setShowChances] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Nuevo cuchillo
@@ -65,6 +67,27 @@ export default function GoldenTab() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    fetch("/api/admin/golden-knives/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => setShowChances(Boolean(body?.result?.showChances)))
+      .catch(() => {});
+  }, []);
+
+  const toggleChances = async (show: boolean) => {
+    const response = await fetch("/api/admin/golden-knives/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ showChances: show }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      toast.error("No se ha guardado");
+      return;
+    }
+    setShowChances(show);
+    toast.success(show ? "La web enseña las probabilidades" : "La web ya no enseña las probabilidades");
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -111,8 +134,8 @@ export default function GoldenTab() {
   };
 
   const pick = (skin: SkinResult) => {
-    // El desgaste más barato que exista (el último de la lista).
-    setForm((f) => ({ ...f, name: skin.name, finish: skin.finish ?? "", wear: skin.wears[skin.wears.length - 1] ?? "", image: skin.image }));
+    // Sin desgaste: no se enseña en ningún sitio (decisión de Mateo).
+    setForm((f) => ({ ...f, name: skin.name, finish: skin.finish ?? "", wear: "", image: skin.image }));
     setResults([]);
   };
 
@@ -155,6 +178,11 @@ export default function GoldenTab() {
 
   return (
     <div className="space-y-4">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={showChances} onChange={(e) => toggleChances(e.target.checked)} />
+        Enseñar en la web la probabilidad de cada cuchillo (peso / suma de pesos)
+      </label>
+
       <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
         Cualquier cuchillo de la lista puede tocar; si toca uno que no tienes, hay que entregarlo (sale en
         Entregas marcado «Comprar»).
@@ -275,7 +303,7 @@ export default function GoldenTab() {
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <Input placeholder="Nombre (Karambit)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input placeholder="Acabado (Doppler)" value={form.finish} onChange={(e) => setForm({ ...form, finish: e.target.value })} />
-          <Input placeholder="Desgaste (Casi nuevo)" value={form.wear} onChange={(e) => setForm({ ...form, wear: e.target.value })} />
+          <Input placeholder="Desgaste (opcional, no se enseña)" value={form.wear} onChange={(e) => setForm({ ...form, wear: e.target.value })} />
           <Input className="sm:col-span-3" placeholder="URL de la imagen (https://…)" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
           <label className="text-xs text-muted-foreground">
             Peso (sale)

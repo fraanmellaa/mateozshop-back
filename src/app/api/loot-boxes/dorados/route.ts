@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { activeGoldenKnives, toPublicKnife } from "@/app/utils/lootBoxes/golden";
+import { activeGoldenKnives, getShowKnifeChances, publicKnives } from "@/app/utils/lootBoxes/golden";
 
-// Cuchillos que puede dar el dorado (para la tira de la web). Sin pesos de
-// premio ni unidades: MateoZ no publica probabilidades.
+// Cuchillos que puede dar el dorado (tira y lista de la web). Sin unidades. La
+// probabilidad solo sale si MateoZ la publica desde el panel (apagado por defecto).
 export async function GET() {
   try {
-    const result = (await activeGoldenKnives()).map(toPublicKnife);
+    const [knives, show] = await Promise.all([activeGoldenKnives(), getShowKnifeChances()]);
+    const result = publicKnives(knives, show);
     return NextResponse.json({ success: true, result }, { status: 200 });
   } catch (error) {
     console.error("Error fetching golden knives:", error);
