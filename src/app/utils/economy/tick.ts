@@ -37,13 +37,15 @@ export async function runEconomyTick(): Promise<TickResult> {
   // directo, o lleva un rato sin contestar) no cobra.
   if (!state.live || !state.confirmed) return { status: "not_live" };
 
-  if (await isResetBlocking()) return { status: "reset_pending" };
-
-  // Twitch sin extensión: cobra quien sigue conectado al chat. La lista se lee
-  // justo antes de pagar el minuto (no lanza; sin ella vale un mensaje por hora).
-  if (state.twitch) await refreshTwitchChatters();
-
-  const s = await getEconomySettings();
+  // A la vez: ¿hay reinicio mensual?, los ajustes y, en Twitch sin extensión,
+  // la lista de conectados al chat (cobra quien sigue ahí; no lanza; sin ella
+  // vale un mensaje por hora). Se lee justo antes de pagar el minuto.
+  const [blocking, s] = await Promise.all([
+    isResetBlocking(),
+    getEconomySettings(),
+    state.twitch ? refreshTwitchChatters() : null,
+  ]);
+  if (blocking) return { status: "reset_pending" };
   const base = {
     p_points_per_minute: s.watch.pointsPerMinute,
     p_chat_window_seconds: s.watch.chatWindowMinutes * 60,
