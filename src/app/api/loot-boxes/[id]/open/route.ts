@@ -12,6 +12,8 @@ import { isResetBlocking } from "@/app/utils/economy/monthly";
 
 const bodySchema = z.object({
   discord_id: z.string().min(1),
+  /** Id de esta apertura, generado por el navegador: un doble envío no abre (ni cobra) dos cajas. */
+  request_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
 });
 
 export async function POST(
@@ -31,6 +33,10 @@ export async function POST(
 
   if (!(await rateLimit(`box:${parsed.data.discord_id}`, RATE_RULES.lootBox))) {
     return tooManyRequests(RATE_RULES.lootBox);
+  }
+  const requestId = parsed.data.request_id;
+  if (requestId && !(await rateLimit(`box-req:${parsed.data.discord_id}:${requestId}`, RATE_RULES.sameRequest))) {
+    return NextResponse.json({ success: false, error: "DUPLICATE_REQUEST" }, { status: 409 });
   }
 
   try {

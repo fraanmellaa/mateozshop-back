@@ -31,6 +31,8 @@ export const RATE_RULES = {
   bid: { max: 30, windowSeconds: 60 },
   /** Aperturas de caja, por usuario. */
   lootBox: { max: 60, windowSeconds: 60 },
+  /** Una misma petición (mismo id del cliente) solo vale una vez: doble clic o reintento. */
+  sameRequest: { max: 1, windowSeconds: 10 * 60 },
   /** Compras de tickets, por usuario. */
   tickets: { max: 30, windowSeconds: 60 },
   /** Votos y apuestas de predicciones, por usuario. */
