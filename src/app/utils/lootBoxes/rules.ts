@@ -184,6 +184,8 @@ const prizeShape = {
   ]),
   is_active: z.boolean(),
   position: int("La posición").min(-100000).max(100000),
+  /** El dorado: al tocar da un cuchillo de la lista «Dorados». */
+  golden: z.boolean(),
 };
 
 export const createPrizeSchema = z.object({
@@ -198,6 +200,7 @@ export const createPrizeSchema = z.object({
   fallback_points: prizeShape.fallback_points.optional(),
   is_active: prizeShape.is_active.default(true),
   position: prizeShape.position.default(0),
+  golden: prizeShape.golden.default(false),
 });
 
 export const updatePrizeSchema = z.object(prizeShape).partial();
@@ -209,7 +212,14 @@ export function assertPrizeShape(p: {
   points: number | null;
   stock: number | null;
   fallback_points: number | null;
+  golden?: boolean;
 }) {
+  if (p.golden && (p.rarity !== "legendary" || p.kind !== "item" || p.stock !== null)) {
+    throw new LootBoxError(
+      "VALIDATION_ERROR",
+      "El dorado tiene que ser un premio Legendario de tipo objeto y sin stock: el cuchillo sale de la lista «Dorados»."
+    );
+  }
   if (p.rarity === "common" && p.kind !== "points") {
     throw new LootBoxError(
       "COMMON_PRIZE_MUST_BE_POINTS",

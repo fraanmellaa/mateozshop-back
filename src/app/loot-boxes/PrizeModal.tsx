@@ -51,6 +51,7 @@ export default function PrizeModal({
     fallback_points: prize?.fallback_points != null ? String(prize.fallback_points) : "",
     position: String(prize?.position ?? 0),
     is_active: prize?.is_active ?? true,
+    golden: Boolean(prize?.golden),
   });
   const [serverError, setServerError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -71,6 +72,8 @@ export default function PrizeModal({
   const liveIssue =
     form.kind === "points" && !(Number(form.points) >= 1)
       ? "Un premio de puntos necesita un valor de al menos 1."
+      : form.golden && (form.rarity !== "legendary" || form.kind !== "item" || form.stock.trim() !== "")
+        ? "El dorado tiene que ser Legendario, de tipo objeto y sin stock."
       : form.stock.trim() !== "" && !(Number(form.fallback_points) >= 1)
         ? "Un premio con stock necesita puntos de respaldo (al menos 1)."
         : !(Number(form.weight) >= 1)
@@ -102,6 +105,8 @@ export default function PrizeModal({
                 : Number(form.fallback_points),
             position: Number(form.position),
             is_active: form.is_active,
+            // Solo se manda si cambia algo: sin la migración 0062 no hay columna.
+            ...(form.golden || prize?.golden !== undefined ? { golden: form.golden } : {}),
           }),
         }
       );
@@ -274,6 +279,20 @@ export default function PrizeModal({
                 onCheckedChange={(v) => setForm({ ...form, is_active: Boolean(v) })}
               />
               <span className="text-sm">Puede tocar al abrir la caja</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-4 items-center gap-4">
+            <Label className="text-right">Dorado</Label>
+            <div className="col-span-3 flex items-center gap-2">
+              <Checkbox
+                checked={form.golden}
+                onCheckedChange={(v) =>
+                  setForm({ ...form, golden: Boolean(v), ...(v ? { rarity: "legendary" as Rarity, kind: "item" as PrizeKind, stock: "" } : {}) })
+                }
+              />
+              <span className="text-sm">
+                Al tocar da un cuchillo de la pestaña «Dorados» (la web enseña la tirada de cuchillos)
+              </span>
             </div>
           </div>
 

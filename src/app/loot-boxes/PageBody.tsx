@@ -6,8 +6,9 @@ import type { AdminBox } from "@/app/utils/lootBoxes/types";
 
 import BoxesTab from "./BoxesTab";
 import DeliveriesTab from "./DeliveriesTab";
+import GoldenTab from "./GoldenTab";
 
-type Tab = "boxes" | "deliveries";
+type Tab = "boxes" | "deliveries" | "golden";
 
 export default function PageBody({ boxes }: { boxes: AdminBox[] }) {
   const [tab, setTab] = useState<Tab>("boxes");
@@ -32,10 +33,13 @@ export default function PageBody({ boxes }: { boxes: AdminBox[] }) {
         >
           Entregas
         </button>
+        <button type="button" className={tabClass(tab === "golden")} onClick={() => setTab("golden")}>
+          Dorados
+        </button>
       </div>
 
       <div className="mt-4">
-        {tab === "boxes" ? <BoxesTab boxes={boxes} /> : <DeliveriesTab />}
+        {tab === "boxes" ? <BoxesTab boxes={boxes} /> : tab === "deliveries" ? <DeliveriesTab /> : <GoldenTab />}
       </div>
     </div>
   );

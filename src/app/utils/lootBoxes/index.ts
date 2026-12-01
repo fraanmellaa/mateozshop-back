@@ -3,6 +3,7 @@ import { fairReserve, type FairState } from "@/app/utils/fair";
 import { PointsError, isPointsError, type PointsErrorCode } from "@/app/utils/points";
 
 import { drawPrize, fairUniform } from "./draw";
+import { activeGoldenKnives, drawKnife, type GoldenKnife } from "./golden";
 import { GateError, assertCanSpend, isGateCode } from "./gates";
 import {
   LootBoxError,
@@ -40,8 +41,9 @@ const rarityOrder = (r: Rarity) => RARITIES.indexOf(r);
 
 const BOX_COLUMNS =
   "id, name, description, image, price, weight_common, weight_rare, weight_epic, weight_legendary, position, is_active, created_at, updated_at";
-const PRIZE_COLUMNS =
-  "id, box_id, rarity, kind, name, description, image, points, weight, stock, fallback_points, is_active, position, created_at, updated_at";
+// Todas las columnas: así `golden` (migración 0062) aparece en cuanto exista y
+// nada se rompe mientras no esté aplicada.
+const PRIZE_COLUMNS = "*";
 
 // ───────────────────────── lectura pública ─────────────────────────
 
@@ -82,6 +84,7 @@ export async function getPublicLootBoxes(): Promise<PublicBox[]> {
           kind: p.kind,
           points: p.points,
           sold_out: p.kind === "item" && p.stock !== null && p.stock <= 0,
+          golden: Boolean(p.golden),
         })
       ),
   }));
@@ -276,6 +279,8 @@ export async function createLootBoxPrize(boxId: number, input: unknown): Promise
     fallback_points: data.fallback_points ?? null,
   };
   assertPrizeShape(prize);
+  // `golden` solo se escribe si es true: sin la migración 0062 la columna no existe.
+  if (!prize.golden) delete (prize as { golden?: boolean }).golden;
   // Añadir un premio no puede romper una caja activa, pero se comprueba el estado final.
   assertBoxRules(box, [...(await getBoxPrizes(boxId)), prize]);
 
@@ -292,6 +297,8 @@ export async function createLootBoxPrize(boxId: number, input: unknown): Promise
 export async function updateLootBoxPrize(prizeId: number, input: unknown): Promise<PrizeRow> {
   const patch = parseOrThrow(updatePrizeSchema.safeParse(input));
   const current = await getPrizeOrThrow(prizeId);
+  // Sin la migración 0062 no hay columna `golden`: un «false» no hace falta escribirlo.
+  if (patch.golden === false && !("golden" in current)) delete patch.golden;
   const merged: PrizeRow = { ...current, ...patch };
   // Al pasar a objeto sin indicar puntos, los puntos se quitan.
   if (merged.kind === "item" && patch.points === undefined) merged.points = null;
@@ -326,8 +333,8 @@ export async function deleteLootBoxPrize(prizeId: number): Promise<void> {
 
 export const OPENINGS_PAGE_SIZE = 100;
 
-const OPENING_COLUMNS =
-  "id, user_id, box_id, prize_id, box_name, prize_name, rarity, kind, points_awarded, price_paid, status, delivery_note, delivered_at, created_at, fallback, server_seed_hash, client_seed, fair_nonce";
+// Todas: golden_knife_id y needs_purchase (0062) salen en cuanto existan.
+const OPENING_COLUMNS = "*";
 
 type OpeningDbRow = Omit<AdminOpening, "user"> & { user: AdminOpening["user"] | AdminOpening["user"][] };
 
@@ -344,7 +351,7 @@ export async function getAdminOpenings(
   const from = (page - 1) * OPENINGS_PAGE_SIZE;
   let query = getSupabaseAdmin()
     .from("loot_box_openings")
-    .select(`${OPENING_COLUMNS}, user:users(username, email, kick_username, discord_id)`);
+    .select(`${OPENING_COLUMNS}, user:users(username, email, kick_username, discord_id, steam_trade_url)`);
   if (status) query = query.eq("status", status);
   if (kind) query = query.eq("kind", kind);
 
@@ -370,7 +377,7 @@ export async function markOpeningDelivered(
   note: string | null
 ): Promise<{ opening: AdminOpening; changed: boolean }> {
   const db = getSupabaseAdmin();
-  const select = `${OPENING_COLUMNS}, user:users(username, email, kick_username, discord_id)`;
+  const select = `${OPENING_COLUMNS}, user:users(username, email, kick_username, discord_id, steam_trade_url)`;
 
   // El filtro status = 'pending' hace la transición atómica: dos clics a la vez solo cambian una vez.
   const { data: updated, error } = await db
@@ -419,6 +426,9 @@ type OpenRpcResult = {
   fallback: boolean;
   status: "completed" | "pending";
   balance: number;
+  /** Solo con el dorado (open_loot_box_golden, 0062). */
+  prize_name?: string;
+  needs_purchase?: boolean;
 };
 
 const SQL_PASSTHROUGH = new Set<string>([
@@ -431,20 +441,30 @@ const SQL_PASSTHROUGH = new Set<string>([
   "INSUFFICIENT_POINTS",
 ]);
 
-/** open_loot_box (versión verificable, 0024). Traduce los errores de negocio. */
-async function openLootBoxFairAtomic(userId: number, boxId: number, prizeId: number, fair: FairState) {
-  const { data, error } = await getSupabaseAdmin().rpc("open_loot_box", {
-    p_user_id: userId,
-    p_box_id: boxId,
-    p_prize_id: prizeId,
-    p_fair: fair,
-  });
+/**
+ * open_loot_box (versión verificable, 0024), u open_loot_box_golden (0062) si
+ * ha tocado el dorado y se ha sorteado un cuchillo. Traduce los errores de negocio.
+ */
+async function openLootBoxFairAtomic(
+  userId: number,
+  boxId: number,
+  prizeId: number,
+  fair: FairState,
+  knifeId: number | null = null
+) {
+  const args = { p_user_id: userId, p_box_id: boxId, p_prize_id: prizeId, p_fair: fair };
+  const { data, error } =
+    knifeId === null
+      ? await getSupabaseAdmin().rpc("open_loot_box", args)
+      : await getSupabaseAdmin().rpc("open_loot_box_golden", { ...args, p_knife_id: knifeId });
   if (error) {
     const code = String(error.message || "").trim();
     if (isGateCode(code)) {
       throw new GateError(code, code === "ACCOUNT_TOO_NEW" && error.details ? { minDays: Number(error.details) } : {});
     }
     if (SQL_PASSTHROUGH.has(code)) throw new PointsError(code as PointsErrorCode, error.details ?? null);
+    // El cuchillo se desactivó entre el sorteo y la apertura: se vuelve a sortear.
+    if (code === "KNIFE_UNAVAILABLE" || code === "PRIZE_NOT_GOLDEN") throw new PointsError("PRIZE_UNAVAILABLE");
     throw new Error(`open_loot_box failed: ${code || "unknown error"}`);
   }
   return data as OpenRpcResult;
@@ -476,7 +496,10 @@ export async function openLootBox(userId: number, boxId: number): Promise<Opened
     const box = data as unknown as BoxRow & { prizes: PrizeRow[] };
     if (!box.is_active) throw new PointsError("BOX_NOT_ACTIVE");
 
-    const pool = (box.prizes || []).filter(isDrawable);
+    // El dorado solo puede salir si hay cuchillos en la lista «Dorados».
+    const hasGolden = (box.prizes || []).some((p) => p.golden && isDrawable(p));
+    const knives: GoldenKnife[] = hasGolden ? await activeGoldenKnives() : [];
+    const pool = (box.prizes || []).filter((p) => isDrawable(p) && (!p.golden || knives.length > 0));
     if (!pool.some((p) => p.weight > 0)) throw new PointsError("NO_PRIZES_AVAILABLE");
     // Sin premios dentro la caja está agotada: no se abre ni se cobra.
     if (isBoxSoldOut(box.prizes || [])) throw new PointsError("BOX_SOLD_OUT");
@@ -492,6 +515,12 @@ export async function openLootBox(userId: number, boxId: number): Promise<Opened
     );
     if (!prize) throw new PointsError("NO_PRIZES_AVAILABLE");
 
+    // Dorado: el cuchillo se sortea también aquí, con la misma tirada (cursor 2).
+    const knife = prize.golden
+      ? drawKnife(knives, fairUniform(reservation.server_seed, reservation.client_seed, reservation.nonce_start))
+      : null;
+    if (prize.golden && !knife) throw new PointsError("NO_PRIZES_AVAILABLE");
+
     const fair: FairState = {
       server_seed_hash: reservation.server_seed_hash,
       client_seed: reservation.client_seed,
@@ -499,7 +528,8 @@ export async function openLootBox(userId: number, boxId: number): Promise<Opened
     };
 
     try {
-      const result = await openLootBoxFairAtomic(userId, boxId, prize.id, fair);
+      const result = await openLootBoxFairAtomic(userId, boxId, prize.id, fair, knife ? knife.id : null);
+      const gaveKnife = Boolean(knife) && !result.fallback;
       return {
         opening_id: Number(result.opening_id),
         status: result.status,
@@ -507,14 +537,19 @@ export async function openLootBox(userId: number, boxId: number): Promise<Opened
         fair,
         prize: {
           id: prize.id,
-          name: prize.name,
+          name: gaveKnife && result.prize_name ? result.prize_name : prize.name,
           description: prize.description,
-          image: prize.image,
+          image: gaveKnife && knife?.image ? knife.image : prize.image,
           rarity: prize.rarity,
           kind: result.kind,
           points: result.kind === "points" ? result.points_awarded : null,
           sold_out: false,
           fallback: result.fallback,
+          golden: Boolean(prize.golden),
+          knife:
+            gaveKnife && knife
+              ? { id: knife.id, name: knife.name, finish: knife.finish, wear: knife.wear, image: knife.image }
+              : null,
         },
       };
     } catch (err) {

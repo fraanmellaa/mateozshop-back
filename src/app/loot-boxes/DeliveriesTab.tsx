@@ -138,9 +138,30 @@ export default function DeliveriesTab() {
                   </TableCell>
                   <TableCell>{r.user?.username ?? `#${r.user_id}`}</TableCell>
                   <TableCell>{r.user?.email ?? "—"}</TableCell>
-                  <TableCell>{r.user?.kick_username ?? "—"}</TableCell>
                   <TableCell>
-                    <div className="font-medium">{r.prize_name}</div>
+                    {r.user?.kick_username ?? "—"}
+                    {r.golden_knife_id ? (
+                      <div className="mt-1 text-xs">
+                        {r.user?.steam_trade_url ? (
+                          <a className="underline" href={r.user.steam_trade_url} target="_blank" rel="noreferrer">
+                            Enlace de intercambio de Steam
+                          </a>
+                        ) : (
+                          <span className="text-amber-500">Sin enlace de Steam (se le pide en la web)</span>
+                        )}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">
+                      {r.golden_knife_id ? "🔪 " : ""}
+                      {r.prize_name}
+                    </div>
+                    {r.needs_purchase && (
+                      <span className="mr-1 inline-flex items-center rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-bold text-red-300">
+                        Comprar
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${RARITY_STYLES[r.rarity].badge}`}
                     >

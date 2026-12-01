@@ -35,6 +35,8 @@ export type PrizeRow = {
   position: number;
   created_at: number;
   updated_at: number;
+  /** El dorado: al tocar, da un cuchillo de la lista «Dorados» (migración 0062). */
+  golden?: boolean;
 };
 
 export type BoxRow = BoxWeights & {
@@ -61,10 +63,15 @@ export type PublicPrize = {
   points: number | null;
   /** Objeto con unidades contadas al que ya no le queda ninguna. */
   sold_out: boolean;
+  /** Es el dorado: al tocar, sale un cuchillo de la lista de MateoZ. */
+  golden: boolean;
 };
 
+/** Cuchillo que ha dado un dorado. */
+export type OpenedKnife = { id: number; name: string; finish: string | null; wear: string | null; image: string | null };
+
 /** Premio entregado al abrir: con `fallback` el stock se había agotado y se pagaron puntos. */
-export type OpenedPrize = PublicPrize & { fallback: boolean };
+export type OpenedPrize = PublicPrize & { fallback: boolean; knife?: OpenedKnife | null };
 
 export type PublicBox = {
   id: number;
@@ -111,11 +118,15 @@ export type AdminOpening = {
   server_seed_hash: string | null;
   client_seed: string | null;
   fair_nonce: number | null;
+  /** Dorado: el cuchillo que tocó y si MateoZ tiene que comprarlo (0062). */
+  golden_knife_id?: number | null;
+  needs_purchase?: boolean;
   user: {
     username: string | null;
     email: string | null;
     kick_username: string | null;
     discord_id: string | null;
+    steam_trade_url?: string | null;
   } | null;
 };
 
