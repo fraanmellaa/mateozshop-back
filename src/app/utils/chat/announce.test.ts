@@ -9,7 +9,7 @@ import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
 import { cleanChatText, groupChatTexts } from "./bot";
 import { bonusNotice, classicNotice, rainText } from "./eventTexts";
 import { fmtClock, fmtInt, fmtNum } from "./format";
-import { COMMANDS_TEXT, auctionText, chatRequestId, topText } from "./run";
+import { COMMANDS_TEXT, auctionText, chatRequestId, predictionInfoText, topText } from "./run";
 
 describe("números", () => {
   it("miles con punto y decimales con coma", () => {
@@ -176,6 +176,36 @@ describe("lluvias y comandos", () => {
     ).toBe("Top del mes: 1. @a 182.400 · 2. @b 151.900 · 3. @c 139.250");
     expect(topText([])).toBe("Todavía no hay top este mes");
     expect(COMMANDS_TEXT).toBe("!puntos · !paga 350 · !bet A 500 · !puja · !top");
+  });
+});
+
+describe("!prediccion: qué hay abierto ahora", () => {
+  it("sin nada abierto", () => {
+    expect(predictionInfoText(null, null, NOW)).toBe("Ahora no hay ninguna predicción abierta");
+    expect(predictionInfoText(bonus({ status: "resolved" }), classic({ status: "resolved", votable: false }), NOW)).toBe(
+      "Ahora no hay ninguna predicción abierta"
+    );
+  });
+
+  it("«¿cuánto paga?» abierto: la pregunta, cómo votar y lo que queda", () => {
+    expect(predictionInfoText(bonus({}), null, NOW)).toBe(
+      "Predicción abierta: ¿Cuánto paga el bono de Le Fútbol (50€)? Vota con !paga y tu número, por ejemplo !paga 350. Quedan 1:00."
+    );
+    expect(predictionInfoText(bonus({ status: "closed" }), null, NOW)).toBe(
+      "Predicción cerrada: ¿Cuánto paga el bono de Le Fútbol (50€)? Falta el resultado."
+    );
+  });
+
+  it("predicción con puntos, y las dos a la vez", () => {
+    expect(predictionInfoText(null, classic({}), NOW)).toBe(
+      "Apuestas abiertas: ¿Cuánto sacamos en el bonus hunt? · A) 0 - 11.000 · B) 11.001 - 23.000 · C) Más de 23.000 · Apuesta con !bet A 500"
+    );
+    expect(predictionInfoText(null, classic({ status: "locked", votable: false }), NOW)).toBe(
+      "Apuestas cerradas: ¿Cuánto sacamos en el bonus hunt? Falta el resultado."
+    );
+    const both = predictionInfoText(bonus({ slot: null, closesAt: null }), classic({}), NOW);
+    expect(both).toMatch(/^Predicción abierta: ¿Cuánto paga el bono\? Vota con !paga .* · Apuestas abiertas: /);
+    expect(both).not.toMatch(/mateoz\.com|https?:/);
   });
 });
 

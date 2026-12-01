@@ -1,6 +1,8 @@
 import { isMissingFunction, isMissingTable } from "@/app/utils/products/currency";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
+import { getLivePlatforms } from "@/app/utils/live/status";
+
 import { isBotConnected } from "./botAccount";
 import { type ChatSendResult, enviarChat } from "./send";
 
@@ -12,7 +14,11 @@ import { type ChatSendResult, enviarChat } from "./send";
  *     «@ana 500 a la A · @pepe 1.000 a la C»
  *
  * Los avisos para todo el chat (predicciones, lluvias) van aparte, cada uno en
- * su mensaje (`announceInChat`).
+ * su mensaje (`announceInChat`), y solo con directo.
+ *
+ * Sin directo el bot solo contesta a las consultas (!comandos, !puntos, !top,
+ * !puja, !prediccion): esas respuestas se apuntan con `sinDirecto`. Las demás
+ * (lo que mueve puntos) no se apuntan si la plataforma no está en directo.
  *
  * Todo aquí es accesorio y nunca lanza: si falta la migración o la cuenta del
  * bot no está conectada, los comandos funcionan igual y el bot no dice nada.
@@ -111,7 +117,8 @@ export async function flushChat(platform: ChatPlatform): Promise<ChatSendResult 
     let result: ChatSendResult = "sent";
     // Como mucho tres mensajes seguidos: lo que no quepa se pierde antes que inundar el chat.
     for (const message of groupChatTexts(claimed.texts).slice(0, 3)) {
-      const sent = await enviarChat(platform, message);
+      // Lo que hay en la cola ya pasó el filtro del directo al apuntarse.
+      const sent = await enviarChat(platform, message, { sinDirecto: true });
       if (sent !== "sent") result = sent;
     }
     return result;
@@ -121,12 +128,21 @@ export async function flushChat(platform: ChatPlatform): Promise<ChatSendResult 
   }
 }
 
-/** Apunta una respuesta para esa plataforma. false si el bot no puede escribir ahí. */
-export async function queueChatText(platform: ChatPlatform, text: string): Promise<boolean> {
+export type ReplyOptions = {
+  /** La respuesta vale también sin directo (consultas). Sin esto, sin directo no se contesta. */
+  sinDirecto?: boolean;
+};
+
+/**
+ * Apunta una respuesta para esa plataforma. false si el bot no puede escribir
+ * ahí, o si no hay directo en ella y la respuesta no es de las que valen sin directo.
+ */
+export async function queueChatText(platform: ChatPlatform, text: string, options: ReplyOptions = {}): Promise<boolean> {
   const clean = cleanChatText(text);
   if (!clean || Date.now() < outboxMissingUntil) return false;
   try {
     if (!(await canSend(platform))) return false;
+    if (!options.sinDirecto && !(await getLivePlatforms())[platform]) return false;
     const { error } = await getSupabaseAdmin()
       .from("chat_outbox")
       .insert({ platform, text: clean, created_at: Math.floor(Date.now() / 1000) });
@@ -143,8 +159,8 @@ export async function queueChatText(platform: ChatPlatform, text: string): Promi
 }
 
 /** Contesta en la plataforma desde la que llegó el comando (agrupado con las demás respuestas). */
-export async function replyInChat(platform: ChatPlatform, text: string): Promise<void> {
-  if (await queueChatText(platform, text)) await flushChat(platform);
+export async function replyInChat(platform: ChatPlatform, text: string, options: ReplyOptions = {}): Promise<void> {
+  if (await queueChatText(platform, text, options)) await flushChat(platform);
 }
 
 /**

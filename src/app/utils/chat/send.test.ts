@@ -74,6 +74,26 @@ describe("escribir en el chat con la cuenta del bot", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("las consultas se contestan también sin directo, si quien llama lo pide", async () => {
+    state.live = { live: false, kick: false, twitch: false };
+    expect(await enviarChat("kick", "!puntos · !paga 350 · !bet A 500 · !puja · !top", { sinDirecto: true })).toBe("sent");
+    expect(await enviarChat("twitch", "Top del mes: 1. @a 182.400 · mateoz.com", { sinDirecto: true })).toBe("sent");
+    // Sin pedirlo (avisos de lluvias y predicciones), sin directo no sale nada.
+    expect(await enviarChat("kick", "💰 ¡LLUVIA DE 50 PUNTOS!")).toBe("offline");
+    expect(calls.map((call) => call.body.content ?? call.body.message)).toEqual([
+      "!puntos · !paga 350 · !bet A 500 · !puja · !top",
+      "Top del mes: 1. @a 182.400", // en Twitch, sin la web, también sin directo
+    ]);
+  });
+
+  it("sin directo también se respeta 1 mensaje cada 1,5 segundos", async () => {
+    state.live = { live: false, kick: false, twitch: false };
+    const start = Date.now();
+    await Promise.all([enviarChat("kick", "uno", { sinDirecto: true }), enviarChat("kick", "dos", { sinDirecto: true })]);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(1450);
+    expect(calls.map((call) => call.body.content)).toEqual(["uno", "dos"]);
+  });
+
   it("sin cuenta del bot conectada no escribe (la conexión del canal no se usa)", async () => {
     fake.tables.chat_bot_tokens = [];
     fake.tables.streamer_connections = [{ platform: "kick", access_token: "canal", scopes: "chat:write" }];

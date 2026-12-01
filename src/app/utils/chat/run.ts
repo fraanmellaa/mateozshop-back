@@ -1,4 +1,5 @@
 import {
+  type ClassicPrediction,
   betOpenClassicPrediction,
   emitBetEvent,
   getClassicOverlayPrediction,
@@ -12,6 +13,7 @@ import { betRefusal, voteRefusal } from "@/app/utils/predictionRefusals";
 import { getProducts } from "@/app/utils/products";
 import { RATE_RULES, memoryRateLimit } from "@/app/utils/rateLimit";
 import {
+  type StreamOverlayPrediction,
   closeStreamPrediction,
   emitBonusEvent,
   getStreamOverlayPrediction,
@@ -32,13 +34,17 @@ import { fmtClock, fmtInt, fmtNum } from "./format";
  *  · `!lluvia 50` y `!cerrar`: solo el streamer o un moderador (la insignia
  *    llega en el mensaje; no hace falta que estén vinculados a la tienda). Si
  *    los escribe otra persona, se ignoran sin contestar.
- *  · `!puja`, `!top`, `!comandos`: cualquiera.
+ *  · `!puja`, `!top`, `!comandos`, `!prediccion` (sin número): cualquiera.
  *  · `!bet`, `!paga`, `!puntos`: cualquiera con la cuenta vinculada y sin baneo.
  *    A quien no está vinculado se le dice que se vincule.
  *
  * Ningún comando tiene lógica propia: todos llaman a las mismas funciones que
  * la web, la extensión, el panel y el bot de Discord. Al bot le toca una
  * respuesta por persona cada 30 segundos, como mucho.
+ *
+ * Sin directo el bot solo contesta a las consultas (`!comandos`, `!puntos`,
+ * `!top`, `!puja`, `!prediccion`) y a `!lluvia` con «Las lluvias solo
+ * funcionan en directo». Lo que da o mueve puntos sigue siendo solo en directo.
  */
 export type ChatCommandContext = {
   platform: ChatPlatform;
@@ -53,7 +59,7 @@ export type ChatCommandContext = {
 
 const RAIN_REFUSALS: Record<StreamPointsRefusal, string> = {
   DAILY_CAP: "tope diario de puntos alcanzado",
-  NOT_LIVE: "solo se puede con el directo encendido",
+  NOT_LIVE: "Las lluvias solo funcionan en directo",
   INVALID_AMOUNT: "esa cantidad no vale",
   TOO_FAST: "espera unos segundos",
   DISABLED: "los puntos en directo están desactivados",
@@ -64,10 +70,17 @@ const RAIN_REFUSALS: Record<StreamPointsRefusal, string> = {
 const REPLY_RULE = { max: 1, windowSeconds: 30 };
 
 /** Contesta a quien escribió el comando, si no se le ha contestado ya en los últimos 30 segundos. */
-async function reply(context: ChatCommandContext, text: string): Promise<void> {
+async function reply(context: ChatCommandContext, text: string, options: { sinDirecto?: boolean } = {}): Promise<void> {
   if (!memoryRateLimit(`chat-reply:${context.platform}:${context.chatterId}`, REPLY_RULE)) return;
-  await replyInChat(context.platform, text);
+  await replyInChat(context.platform, text, options);
 }
+
+/**
+ * Las consultas (!comandos, !puntos, !top, !puja, !prediccion) se contestan
+ * también sin directo. Lo que da o mueve puntos (!lluvia, !bet, !paga) y los
+ * avisos de lluvias y predicciones, solo con directo.
+ */
+const QUERY = { sinDirecto: true };
 
 /** En Kick se puede poner la web; en Twitch, nunca. */
 const site = (platform: ChatPlatform) => (platform === "kick" ? " · mateoz.com" : "");
@@ -97,6 +110,38 @@ export function topText(entries: Array<{ position: number; username: string; poi
 }
 
 export const COMMANDS_TEXT = "!puntos · !paga 350 · !bet A 500 · !puja · !top";
+
+/**
+ * `!prediccion` (sin número): qué hay abierto ahora, sin votar ni apostar nada.
+ * Primero el «¿cuánto paga?» y luego la predicción con puntos, si hay las dos.
+ */
+export function predictionInfoText(
+  bonus: Pick<StreamOverlayPrediction, "status" | "question" | "slot" | "closesAt"> | null,
+  classic: Pick<ClassicPrediction, "status" | "votable" | "title" | "options"> | null,
+  now: number
+): string {
+  const parts: string[] = [];
+  if (bonus && (bonus.status === "open" || bonus.status === "closed")) {
+    const question = bonus.slot
+      ? `¿Cuánto paga el bono de ${bonus.slot.name}${bonus.slot.bet ? ` (${fmtNum(bonus.slot.bet)}€)` : ""}?`
+      : bonus.question;
+    if (bonus.status === "open") {
+      const left = bonus.closesAt && bonus.closesAt > now ? ` Quedan ${fmtClock(bonus.closesAt - now)}.` : "";
+      parts.push(`Predicción abierta: ${question} Vota con !paga y tu número, por ejemplo !paga 350.${left}`);
+    } else {
+      parts.push(`Predicción cerrada: ${question} Falta el resultado.`);
+    }
+  }
+  if (classic && (classic.status === "open" || classic.status === "locked")) {
+    if (classic.status === "open" && classic.votable) {
+      const options = classic.options.map((option, index) => `${classicLetter(index)}) ${option.text}`).join(" · ");
+      parts.push(`Apuestas abiertas: ${classic.title} · ${options} · Apuesta con !bet A 500`);
+    } else {
+      parts.push(`Apuestas cerradas: ${classic.title} Falta el resultado.`);
+    }
+  }
+  return parts.length ? parts.join(" · ") : "Ahora no hay ninguna predicción abierta";
+}
 
 /** La puja en marcha que cierra antes, o null si no hay ninguna. */
 async function currentAuction(): Promise<AuctionInfo | null> {
@@ -221,6 +266,8 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
         eventId: `${context.platform}:${context.messageId}`,
       });
       if (result.ok) await announceStreamPoints(result);
+      // Sin directo se le dice (también sin directo, claro); el resto de rechazos solo pasan en directo.
+      else if (result.reason === "NOT_LIVE") await reply(context, RAIN_REFUSALS.NOT_LIVE, QUERY);
       else await reply(context, `${who} ${RAIN_REFUSALS[result.reason]}`);
       return;
     }
@@ -229,19 +276,26 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
       return;
     }
 
-    // Para cualquiera, tenga o no cuenta en la tienda.
-    if (command.type === "auction") return void (await reply(context, auctionText(await currentAuction(), context.platform)));
+    // Consultas para cualquiera, tenga o no cuenta en la tienda. Se contestan también sin directo.
+    if (command.type === "auction") {
+      return void (await reply(context, auctionText(await currentAuction(), context.platform), QUERY));
+    }
     if (command.type === "top") {
       const board = await getMonthlyLeaderboard(adMonth());
-      return void (await reply(context, topText(board.entries.slice(0, 3))));
+      return void (await reply(context, topText(board.entries.slice(0, 3)), QUERY));
     }
-    if (command.type === "help") return void (await reply(context, COMMANDS_TEXT));
+    if (command.type === "help") return void (await reply(context, COMMANDS_TEXT, QUERY));
+    if (command.type === "prediction") {
+      const [bonus, classic] = await Promise.all([getStreamOverlayPrediction(), getClassicOverlayPrediction()]);
+      return void (await reply(context, predictionInfoText(bonus, classic, Math.floor(Date.now() / 1000)), QUERY));
+    }
 
     // El resto son para usuarios de la tienda: sin vincular, se avisa (sin
     // enlace en Twitch); baneados, silencio.
     if (!context.user) {
       const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
-      await reply(context, `${who} vincula tu cuenta ${where}`);
+      // A quien pregunta por sus puntos se le dice también sin directo.
+      await reply(context, `${who} vincula tu cuenta ${where}`, command.type === "points" ? QUERY : {});
       return;
     }
     if (context.user.is_banned) return;
@@ -249,7 +303,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
 
     if (command.type === "points") {
       const { points, vip } = await balances(userId);
-      await reply(context, `${who} tienes ${fmtInt(points)} puntos` + (vip !== null ? ` · ${fmtInt(vip)} VIP` : ""));
+      await reply(context, `${who} tienes ${fmtInt(points)} puntos` + (vip !== null ? ` · ${fmtInt(vip)} VIP` : ""), QUERY);
       return;
     }
 

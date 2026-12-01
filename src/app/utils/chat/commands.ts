@@ -11,6 +11,7 @@ import { STREAM_POINTS_MAX } from "@/app/utils/economy/schema";
  *   !puja           la puja que va ahora
  *   !top            el top 3 del mes
  *   !comandos       la lista de comandos
+ *   !prediccion     qué predicción hay abierta ahora (sin número: solo informa)
  *
  * Solo el streamer o un moderador:
  *   !lluvia 50      reparte puntos
@@ -24,6 +25,7 @@ export type ChatCommand =
   | { type: "auction" }
   | { type: "top" }
   | { type: "help" }
+  | { type: "prediction" }
   | { type: "close" };
 
 /** Comandos que no llevan nada detrás. */
@@ -32,6 +34,9 @@ const SIMPLE: Record<string, ChatCommand> = {
   puja: { type: "auction" },
   top: { type: "top" },
   comandos: { type: "help" },
+  // Con número (`!prediccion 350`) es un voto, como `!paga`; sin él, solo informa.
+  prediccion: { type: "prediction" },
+  "predicción": { type: "prediction" },
   cerrar: { type: "close" },
 };
 
@@ -94,7 +99,7 @@ export function parseVoteCommand(text: string): { number: number } | null {
 export function parseChatCommand(text: string): ChatCommand | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith("!")) return null;
-  const simple = /^!([a-z]+)$/i.exec(trimmed);
+  const simple = /^!([a-zñáéíóú]+)$/i.exec(trimmed);
   if (simple && SIMPLE[simple[1].toLowerCase()]) return SIMPLE[simple[1].toLowerCase()];
   const rain = parseRainCommand(trimmed);
   if (rain) return { type: "rain", ...rain };

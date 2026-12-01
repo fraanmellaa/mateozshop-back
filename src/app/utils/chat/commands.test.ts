@@ -113,3 +113,13 @@ describe("comandos nuevos", () => {
     expect(isChatCommand("!topo")).toBe(false);
   });
 });
+
+describe("!prediccion", () => {
+  it("sin número solo informa; con número es un voto, como !paga", () => {
+    expect(parseChatCommand("!prediccion")).toEqual({ type: "prediction" });
+    expect(parseChatCommand("!Predicción")).toEqual({ type: "prediction" });
+    expect(parseChatCommand("!prediccion 350")).toEqual({ type: "vote", number: 350 });
+    expect(parseChatCommand("!prediccion ya")).toBeNull();
+    expect(isChatCommand("!prediccion")).toBe(true);
+  });
+});

@@ -8,7 +8,10 @@ import { type BotPlatform, getBotCredentials } from "./botAccount";
 /**
  * Escribir en el chat de Kick y de Twitch con la cuenta del bot (mateozshop).
  *
- *  · Solo se escribe en la plataforma que está en directo.
+ *  · Los avisos (predicciones, lluvias) y las respuestas a lo que mueve puntos
+ *    solo salen en la plataforma que está en directo. Las consultas (!comandos,
+ *    !puntos, !top, !puja, !prediccion) se contestan también sin directo: quien
+ *    llama lo pide con `sinDirecto`.
  *  · Como mucho 450 caracteres; lo que sobra se corta con «…».
  *  · Al menos 1,5 segundos entre mensaje y mensaje en una misma plataforma.
  *  · En Twitch nunca salen enlaces ni la dirección de la web.
@@ -96,15 +99,22 @@ async function post(platform: BotPlatform, content: string): Promise<ChatSendRes
   return "sent";
 }
 
+export type ChatSendOptions = {
+  /** Mandarlo aunque esa plataforma no esté en directo (solo para respuestas a consultas). */
+  sinDirecto?: boolean;
+};
+
 /** Manda un mensaje al chat de esa plataforma. Devuelve qué ha pasado; nunca lanza. */
-export function enviarChat(plataforma: BotPlatform, texto: string): Promise<ChatSendResult> {
+export function enviarChat(plataforma: BotPlatform, texto: string, opciones: ChatSendOptions = {}): Promise<ChatSendResult> {
   const content = fitChatText(plataforma === "twitch" ? twitchSafeText(texto) : texto);
   if (!content) return Promise.resolve("failed");
 
   const run = async (): Promise<ChatSendResult> => {
     try {
-      const live = await getLivePlatforms();
-      if (!live[plataforma]) return "offline";
+      if (!opciones.sinDirecto) {
+        const live = await getLivePlatforms();
+        if (!live[plataforma]) return "offline";
+      }
 
       const wait = lastSentAt[plataforma] + GAP_MS - Date.now();
       if (wait > 0) await sleep(wait);
