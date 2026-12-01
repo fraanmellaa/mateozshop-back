@@ -7,6 +7,20 @@ import { requireEnv } from "@/lib/env";
 
 export const ADMIN_COOKIE = "admin-session";
 
+/**
+ * Versión de las sesiones de admin. Para cerrar todas las sesiones de admin
+ * abiertas (p. ej. si alguien robó una), se cambia ADMIN_SESSION_VERSION en
+ * Vercel (por ejemplo a "2") y se vuelve a desplegar: los tokens con otra
+ * versión dejan de valer. Sin la variable vale "1", también para los tokens de
+ * antes, que no llevan versión.
+ */
+export function adminSessionVersion(): string {
+  return process.env.ADMIN_SESSION_VERSION?.trim() || "1";
+}
+
+const currentAdminVersion = (payload: Record<string, unknown>) =>
+  (typeof payload.sv === "string" ? payload.sv : "1") === adminSessionVersion();
+
 export interface AdminUser {
   username: string;
   role: "admin";
@@ -23,7 +37,7 @@ export async function verifyAdminToken(token: string | undefined): Promise<Admin
     const secret = new TextEncoder().encode(requireEnv("JWT_SECRET"));
     const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
 
-    if (payload.role !== "admin" || typeof payload.username !== "string") {
+    if (payload.role !== "admin" || typeof payload.username !== "string" || !currentAdminVersion(payload)) {
       return null;
     }
 
@@ -55,7 +69,9 @@ export async function verifyPanelToken(token: string | undefined): Promise<Panel
     const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
     if (typeof payload.username !== "string" || !payload.username) return null;
 
-    if (payload.role === "admin") return { username: payload.username, role: "admin" };
+    if (payload.role === "admin") {
+      return currentAdminVersion(payload) ? { username: payload.username, role: "admin" } : null;
+    }
     if (payload.role === "mod" && typeof payload.mid === "number" && Number.isInteger(payload.mid) && payload.mid > 0) {
       return { username: payload.username, role: "mod", modId: payload.mid };
     }

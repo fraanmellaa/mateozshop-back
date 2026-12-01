@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SignJWT } from "jose";
 
-import { ADMIN_COOKIE, ADMIN_SESSION_SECONDS, MOD_SESSION_SECONDS } from "@/app/utils/auth";
+import { ADMIN_COOKIE, ADMIN_SESSION_SECONDS, MOD_SESSION_SECONDS, adminSessionVersion } from "@/app/utils/auth";
 import { loginBlockedFor, loginFailed, loginKey, loginSucceeded } from "@/app/utils/panel/loginGuard";
 import { findModForLogin, touchModLogin } from "@/app/utils/panel/mods";
 import { dummyHash, verifyPassword } from "@/app/utils/panel/password";
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
         { success: true, message: "Autenticación exitosa", role: "admin", redirect: "/" },
         { status: 200 }
       );
-      response.cookies.set(ADMIN_COOKIE, await sign({ username: adminUsername, role: "admin" }, ADMIN_SESSION_SECONDS), {
+      response.cookies.set(ADMIN_COOKIE, await sign({ username: adminUsername, role: "admin", sv: adminSessionVersion() }, ADMIN_SESSION_SECONDS), {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
