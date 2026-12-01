@@ -147,19 +147,15 @@ export function predictionInfoText(
   return parts.length ? parts.join(" · ") : "Ahora no hay ninguna predicción abierta";
 }
 
-/**
- * La puja en marcha que cierra antes, o null si no hay ninguna. En Twitch no
- * se nombran premios de casino (tiradas gratis): Twitch no deja promocionarlos.
- */
-async function currentAuction(platform: ChatPlatform): Promise<AuctionInfo | null> {
+/** La puja en marcha que cierra antes, o null si no hay ninguna (igual en Kick y Twitch). */
+async function currentAuction(): Promise<AuctionInfo | null> {
   const now = Math.floor(Date.now() / 1000);
   const [next] = (await getProducts())
     .filter(
       (p) =>
         (p.auction_status === "in_progress" || p.auction_status === "finalizing") &&
         p.auction_ends_at !== null &&
-        p.auction_ends_at > now &&
-        !(platform === "twitch" && p.category === "casino")
+        p.auction_ends_at > now
     )
     .sort((a, b) => (a.auction_ends_at ?? 0) - (b.auction_ends_at ?? 0));
   if (!next) return null;
@@ -290,7 +286,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
 
     // Consultas para cualquiera, tenga o no cuenta en la tienda. Se contestan también sin directo.
     if (command.type === "auction") {
-      return void (await reply(context, auctionText(await currentAuction(context.platform), context.platform), QUERY));
+      return void (await reply(context, auctionText(await currentAuction(), context.platform), QUERY));
     }
     if (command.type === "top") {
       const board = await getMonthlyLeaderboard(adMonth());

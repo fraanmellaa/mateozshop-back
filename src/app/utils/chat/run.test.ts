@@ -27,8 +27,6 @@ vi.mock("@/app/utils/economy/rain", () => ({
 }));
 vi.mock("@/app/utils/products", () => ({
   getProducts: async () => [
-    // Premio de casino que cierra antes: en Kick sale, en Twitch no.
-    { name: "50 tiradas Casino X", category: "casino", auction_status: "in_progress", auction_ends_at: Math.floor(Date.now() / 1000) + 100, current_bid: 900, current_bidder_name: "pepe", min_next_bid: 1000 },
     { name: "GTA VI (PS5)", auction_status: "in_progress", auction_ends_at: Math.floor(Date.now() / 1000) + 245, current_bid: 7200, current_bidder_name: "alvaro_23", min_next_bid: 7500 },
   ],
 }));
@@ -93,7 +91,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(await say("!puntos")).toEqual({ platform: "kick", text: "@ana tienes 12.350 puntos · 5.000 VIP", sinDirecto: true });
     expect(await say("!top")).toEqual({ platform: "kick", text: "Top del mes: 1. @a 182.400 · 2. @b 151.900", sinDirecto: true });
     const auction = await say("!puja");
-    expect(auction?.text).toMatch(/^Se puja por 50 tiradas Casino X: 900 pts, va ganando @pepe, cierra en 1:[34]\d · mateoz\.com$/);
+    expect(auction?.text).toMatch(/^Se puja por GTA VI \(PS5\): 7\.200 pts, va ganando @alvaro_23, cierra en 4:0\d · mateoz\.com$/);
     expect(auction?.sinDirecto).toBe(true);
     expect(await say("!prediccion")).toEqual({ platform: "kick", text: "Ahora no hay ninguna predicción abierta", sinDirecto: true });
     expect(state.replies).toHaveLength(5);
@@ -117,7 +115,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(texts).toHaveLength(7);
     for (const text of texts) expect(text, text).not.toMatch(/mateoz\.com|https?:|www\.|casino/i);
     expect(texts[5]).toBe("@ana vincula tu cuenta en la web");
-    // En Twitch, !puja se salta el premio de casino y enseña la siguiente puja.
+    // !puja enseña la misma puja que en Kick (sin el enlace).
     expect(texts[1]).toMatch(/^Se puja por GTA VI \(PS5\): 7\.200 pts, va ganando @alvaro_23, cierra en 4:0\d$/);
     expect(state.replies.every((reply) => reply.sinDirecto)).toBe(true);
   });
