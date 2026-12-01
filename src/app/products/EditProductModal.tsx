@@ -288,7 +288,7 @@ export default function EditProductModal({
               />
               <p className="mt-1 text-xs text-muted-foreground">
                 {formData.currency === "vip"
-                  ? "Fecha de apertura de este premio VIP: se puede pujar en el primer directo que haya desde esa fecha. Sin fecha, está cerrado."
+                  ? "Fecha de apertura de este premio VIP: se puede pujar desde esa fecha hasta final de mes, haya directo o no. Sin fecha, está cerrado."
                   : "Antes de esa fecha el premio se ve en la tienda con «Se abre el…» y no se puede pujar. Vacío = disponible ya."}
               </p>
             </div>

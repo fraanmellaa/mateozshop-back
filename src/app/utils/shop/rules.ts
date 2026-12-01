@@ -11,10 +11,10 @@ export async function getPublicShopRules(): Promise<Record<string, unknown>> {
   return {
     model: "Todos los premios se consiguen por pujas con puntos.",
     // Economía final (migración 0039): cuántas pujas normales puede haber abiertas
-    // a la vez, que solo se abren con el directo encendido, el corte del último
+    // a la vez (se abren haya directo o no, migración 0058), el corte del último
     // día del mes (hora de Andorra) y los puntos VIP de bienvenida al verificarse.
     maxOpenAuctions: s.maxOpenAuctions,
-    opensOnlyLive: true,
+    opensOnlyLive: false,
     lastDayCutoffHour: LAST_DAY_CUTOFF_HOUR,
     vipWelcomePoints: s.vipWelcomePoints,
     bidding: {
