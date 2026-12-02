@@ -1,5 +1,7 @@
 import { STREAM_POINTS_MAX } from "@/app/utils/economy/schema";
 
+import { TEXT_COMMAND_ALIASES, type TextCommandKey } from "./textCommands";
+
 /**
  * Comandos del chat (Kick y Twitch). Módulo puro: solo entiende el texto.
  *
@@ -12,6 +14,8 @@ import { STREAM_POINTS_MAX } from "@/app/utils/economy/schema";
  *   !top            el top 3 del mes
  *   !comandos       la lista de comandos
  *   !prediccion     qué predicción hay abierta ahora (sin número: solo informa)
+ *   !bonos, !discord, !tienda…  comandos de texto (ver `textCommands`); lo
+ *                   que vaya detrás de la palabra no importa
  *
  * Solo el streamer o un moderador:
  *   !lluvia 50      reparte puntos
@@ -26,7 +30,8 @@ export type ChatCommand =
   | { type: "top" }
   | { type: "help" }
   | { type: "prediction" }
-  | { type: "close" };
+  | { type: "close" }
+  | { type: "text"; key: TextCommandKey };
 
 /** Comandos que no llevan nada detrás. */
 const SIMPLE: Record<string, ChatCommand> = {
@@ -43,9 +48,16 @@ const SIMPLE: Record<string, ChatCommand> = {
 const COMMAND_WORD =
   /^!(lluvia|bigwin|maxwin|bet|paga|prediccion|predicción|p|puntos|puja|top|comandos|cerrar)(\s|$)/i;
 
+/** `!discord` (o `!discord lo que sea`): el comando de texto de esa palabra, o null. */
+function textCommandKey(text: string): TextCommandKey | null {
+  const match = /^!([a-zñáéíóú]+)(\s|$)/i.exec(text);
+  return match ? TEXT_COMMAND_ALIASES[match[1].toLowerCase()] ?? null : null;
+}
+
 /** ¿El mensaje es un comando (bien o mal escrito)? Los comandos no cuentan como actividad de chat. */
 export function isChatCommand(text: string): boolean {
-  return COMMAND_WORD.test(text.trim());
+  const trimmed = text.trim();
+  return COMMAND_WORD.test(trimmed) || textCommandKey(trimmed) !== null;
 }
 
 /** Entero escrito a mano: «500», «1000» o «1.000». null si no lo es. */
@@ -101,6 +113,8 @@ export function parseChatCommand(text: string): ChatCommand | null {
   if (!trimmed.startsWith("!")) return null;
   const simple = /^!([a-zñáéíóú]+)$/i.exec(trimmed);
   if (simple && SIMPLE[simple[1].toLowerCase()]) return SIMPLE[simple[1].toLowerCase()];
+  const key = textCommandKey(trimmed);
+  if (key) return { type: "text", key };
   const rain = parseRainCommand(trimmed);
   if (rain) return { type: "rain", ...rain };
   const bet = parseBetCommand(trimmed);

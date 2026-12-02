@@ -96,7 +96,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
   });
 
   it("las consultas se contestan también sin directo", async () => {
-    expect(await say("!comandos")).toEqual({ platform: "kick", text: "!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top", sinDirecto: true });
+    expect(await say("!comandos")).toEqual({ platform: "kick", text: "!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top · !bonos · !barcelona · !granmadrid · !betfair · !dazn · !yocasino · !marathon · !betway · !tienda · !extension · !vip · !discord · !horario · !jr", sinDirecto: true });
     expect(await say("!puntos")).toEqual({ platform: "kick", text: "@ana tienes 12.350 puntos · 5.000 VIP", sinDirecto: true });
     expect(await say("!top")).toEqual({ platform: "kick", text: "Top del mes: 1. @a 182.400 · 2. @b 151.900", sinDirecto: true });
     const auction = await say("!puja");

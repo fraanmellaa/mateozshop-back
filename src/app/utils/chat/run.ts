@@ -26,6 +26,7 @@ import { announceStreamPoints } from "./announce";
 import { type ChatPlatform, replyInChat } from "./bot";
 import type { ChatCommand } from "./commands";
 import { chatName, fmtClock, fmtInt, fmtNum } from "./format";
+import { textCommandReply, textCommandsHelp } from "./textCommands";
 
 /**
  * Ejecuta un comando del chat y contesta con el bot. Lo llaman los webhooks
@@ -35,7 +36,8 @@ import { chatName, fmtClock, fmtInt, fmtNum } from "./format";
  *  · `!lluvia 50` y `!cerrar`: solo el streamer o un moderador (la insignia
  *    llega en el mensaje; no hace falta que estén vinculados a la tienda). Si
  *    los escribe otra persona, se ignoran sin contestar.
- *  · `!puja`, `!top`, `!comandos`, `!prediccion` (sin número): cualquiera.
+ *  · `!puja`, `!top`, `!comandos`, `!prediccion` (sin número) y los comandos
+ *    de texto (`!bonos`, `!discord`…): cualquiera.
  *  · `!bet`, `!paga`, `!puntos`: cualquiera con la cuenta vinculada y sin baneo.
  *    A quien no está vinculado se le dice que se vincule.
  *
@@ -115,7 +117,10 @@ export function topText(entries: Array<{ position: number; username: string; poi
   return `Top del mes: ${entries.map((e) => `${e.position}. @${chatName(e.username)} ${fmtInt(e.points)}`).join(" · ")}`;
 }
 
-export const COMMANDS_TEXT = "!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top";
+/** !comandos en esa plataforma (en Twitch, sin los de casinos mientras no se permitan). */
+export const commandsText = (platform: ChatPlatform) =>
+  `!puntos · !prediccion · !paga 350 · !bet A 500 · !puja · !top · ${textCommandsHelp(platform)}`;
+export const COMMANDS_TEXT = commandsText("kick");
 
 /**
  * `!prediccion` (sin número): qué hay abierto ahora, sin votar ni apostar nada.
@@ -297,7 +302,13 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
       const board = await getMonthlyLeaderboard(adMonth());
       return void (await reply(context, topText(board.entries.slice(0, 3)), QUERY));
     }
-    if (command.type === "help") return void (await reply(context, COMMANDS_TEXT, QUERY));
+    if (command.type === "help") return void (await reply(context, commandsText(context.platform), QUERY));
+    // !bonos, !discord, !tienda…: el mismo texto para todos, también sin directo.
+    if (command.type === "text") {
+      const text = await textCommandReply(command.key, context.platform);
+      if (text) await reply(context, text, QUERY);
+      return;
+    }
     if (command.type === "prediction") {
       const [bonus, classic] = await Promise.all([getStreamOverlayPrediction(), getClassicOverlayPrediction()]);
       return void (await reply(context, predictionInfoText(bonus, classic, Math.floor(Date.now() / 1000)), QUERY));
