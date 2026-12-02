@@ -126,7 +126,7 @@ async function runTimer(platform: ChatPlatform): Promise<TimerOutcome> {
     await writeValue(stateKey(platform), { sentAt: at, index: timer.next });
     await writeValue(countKey(platform), { n: 0 });
     enoughUntil[platform] = 0;
-    return await enviarChat(platform, text);
+    return await enviarChat(platform, text, { enlacesPropios: true });
   } catch (error) {
     console.error(`[CHAT] ${platform}: el timer falló:`, error);
     return "failed";

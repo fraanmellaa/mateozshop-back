@@ -39,16 +39,20 @@ describe("comandos de texto", () => {
     expect(textCommandText("betway", "kick", { offers })).toBe(textCommandText("bonos", "kick"));
   });
 
-  it("Twitch: sin enlaces ni frases rotas", () => {
+  it("Twitch: igual que Kick, y el filtro deja solo las webs propias", () => {
     for (const key of Object.keys(TEXT_COMMANDS) as TextCommandKey[]) {
       const text = textCommandText(key, "twitch");
-      expect(twitchSafeText(text), key).toBe(text);
-      expect(text, key).not.toMatch(/→|mateoz\.com|\.gg|\.es\b/);
+      expect(text, key).toBe(textCommandText(key, "kick"));
+      expect(twitchSafeText(text, { enlacesPropios: true }), key).toBe(text);
     }
-  });
-
-  it("!comandos en Twitch sin los de casinos", () => {
-    expect(textCommandsHelp("twitch")).toBe("!tienda · !extension · !discord · !horario · !jr");
+    expect(textCommandsHelp("twitch")).toBe(textCommandsHelp("kick"));
+    // Cualquier otra web se sigue quitando, también con las propias permitidas.
+    expect(twitchSafeText("Mira stake.com y mateoz.com/bonos y https://otra.web/x", { enlacesPropios: true })).toBe(
+      "Mira y mateoz.com/bonos y"
+    );
+    expect(twitchSafeText("únete discord.gg/otro o mateoz.com.stake.com", { enlacesPropios: true })).toBe("únete o");
+    // Sin la opción, como siempre: fuera mateoz.com.
+    expect(twitchSafeText("🛒 Premios → mateoz.com")).toBe("🛒 Premios →");
   });
 
   it("el ancla es la misma que la de la web", () => {
@@ -58,13 +62,11 @@ describe("comandos de texto", () => {
 });
 
 describe("timers", () => {
-  it("en orden y vuelta a empezar; en Twitch se saltan los de casinos", () => {
+  it("en orden y vuelta a empezar, igual en Twitch", () => {
     expect(TIMER_ORDER).toEqual(["barcelona", "tienda", "granmadrid", "discord", "betfair", "extension", "jr", "vip"]);
     expect(nextTimer(0, "kick")).toEqual({ key: "barcelona", next: 1 });
     expect(nextTimer(7, "kick")).toEqual({ key: "vip", next: 0 });
-    expect(nextTimer(0, "twitch")).toEqual({ key: "tienda", next: 2 });
-    expect(nextTimer(6, "twitch")).toEqual({ key: "jr", next: 7 });
-    expect(nextTimer(7, "twitch")).toEqual({ key: "tienda", next: 2 });
+    expect(nextTimer(0, "twitch")).toEqual({ key: "barcelona", next: 1 });
   });
 
   it("cada 5 minutos y con al menos 3 mensajes desde el último", () => {

@@ -12,19 +12,21 @@ import type { ChatPlatform } from "./bot";
  * web, para que no se desincronice; si no se puede leer, vale la de aquí. Si el
  * casino está desactivado en la web, se manda a la lista de bonos.
  *
- * En Twitch no salen enlaces (`send.ts` los quita siempre): ahí el texto va sin
- * la parte del enlace. Y mientras `CASINOS_EN_TWITCH` sea false, en Twitch no
- * se contesta a los comandos de casinos (ni salen en los timers ni en !comandos).
+ * En Twitch salen igual que en Kick, con sus enlaces: son webs propias
+ * (mateoz.com, el Discord, juegoseguro.es) y casinos con licencia española.
+ * `send.ts` deja pasar solo esas (`enlacesPropios`); cualquier otra web se
+ * sigue quitando en Twitch. Con `CASINOS_EN_TWITCH` en false, en Twitch se
+ * vuelve a lo de antes: sin enlaces y sin los comandos de casinos.
  */
 
-/** ¿Se anuncian casinos en el chat de Twitch? */
-export const CASINOS_EN_TWITCH = false;
+/** ¿En Twitch salen los casinos y los enlaces propios, igual que en Kick? */
+export const CASINOS_EN_TWITCH = true;
 
 const SITE = "mateoz.com";
 const BONOS = `${SITE}/bonos`;
 
 type TextCommand = {
-  /** Texto sin enlace (es lo que sale en Twitch). */
+  /** Texto sin enlace (lo que sale en Twitch si `CASINOS_EN_TWITCH` es false). */
   text: string;
   /** Enlace que se añade en Kick con «→». */
   link?: string;
@@ -155,7 +157,7 @@ export function textCommandText(key: TextCommandKey, platform: ChatPlatform, opt
     }
     text = `🎰 ${options.withName ? `${command.casino.name}: ` : ""}${offer}`;
   }
-  if (platform === "twitch") return text;
+  if (platform === "twitch" && !CASINOS_EN_TWITCH) return text;
   if (command.kick) return command.kick;
   return command.link ? `${text} → ${command.link}` : text;
 }

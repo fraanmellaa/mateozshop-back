@@ -131,6 +131,12 @@ export async function flushChat(platform: ChatPlatform): Promise<ChatSendResult 
 export type ReplyOptions = {
   /** La respuesta vale también sin directo (consultas). Sin esto, sin directo no se contesta. */
   sinDirecto?: boolean;
+  /**
+   * Lleva webs propias que deben salir también en Twitch (comandos de texto).
+   * Va en su propio mensaje, sin pasar por la cola: al juntarla con otras
+   * respuestas se filtraría el mensaje entero.
+   */
+  enlacesPropios?: boolean;
 };
 
 /**
@@ -160,6 +166,10 @@ export async function queueChatText(platform: ChatPlatform, text: string, option
 
 /** Contesta en la plataforma desde la que llegó el comando (agrupado con las demás respuestas). */
 export async function replyInChat(platform: ChatPlatform, text: string, options: ReplyOptions = {}): Promise<void> {
+  if (options.enlacesPropios) {
+    if (await canSend(platform)) await enviarChat(platform, text, options);
+    return;
+  }
   if (await queueChatText(platform, text, options)) await flushChat(platform);
 }
 

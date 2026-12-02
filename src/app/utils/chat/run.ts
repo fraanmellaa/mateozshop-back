@@ -23,7 +23,7 @@ import {
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { announceStreamPoints } from "./announce";
-import { type ChatPlatform, replyInChat } from "./bot";
+import { type ChatPlatform, type ReplyOptions, replyInChat } from "./bot";
 import type { ChatCommand } from "./commands";
 import { chatName, fmtClock, fmtInt, fmtNum } from "./format";
 import { textCommandReply, textCommandsHelp } from "./textCommands";
@@ -77,7 +77,7 @@ const RAIN_REFUSALS: Record<StreamPointsRefusal, string> = {
 const REPLY_RULE = { max: 1, windowSeconds: 30 };
 
 /** Contesta a quien escribió el comando, si no se le ha contestado ya en los últimos 30 segundos. */
-async function reply(context: ChatCommandContext, text: string, options: { sinDirecto?: boolean } = {}): Promise<void> {
+async function reply(context: ChatCommandContext, text: string, options: ReplyOptions = {}): Promise<void> {
   if (!memoryRateLimit(`chat-reply:${context.platform}:${context.chatterId}`, REPLY_RULE)) return;
   await replyInChat(context.platform, text, options);
 }
@@ -306,7 +306,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     // !bonos, !discord, !tienda…: el mismo texto para todos, también sin directo.
     if (command.type === "text") {
       const text = await textCommandReply(command.key, context.platform);
-      if (text) await reply(context, text, QUERY);
+      if (text) await reply(context, text, { ...QUERY, enlacesPropios: true });
       return;
     }
     if (command.type === "prediction") {

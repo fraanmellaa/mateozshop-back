@@ -122,7 +122,9 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
       (await say("!lluvia 20", someone({ platform: "twitch", authorized: true })))?.text,
     ];
     expect(texts).toHaveLength(7);
-    for (const text of texts) expect(text, text).not.toMatch(/mateoz\.com|https?:|www\.|casino/i);
+    for (const text of texts) expect(text, text).not.toMatch(/mateoz\.com|https?:|www\./i);
+    // !comandos lista también los de casinos (!yocasino…): esos salen en Twitch igual que en Kick.
+    for (const text of texts.slice(1)) expect(text, text).not.toMatch(/casino/i);
     expect(texts[5]).toBe("@ana vincula tu cuenta en la web");
     // !puja enseña la misma puja que en Kick (sin el enlace).
     expect(texts[1]).toMatch(/^Se puja por GTA VI \(PS5\): 7\.200 pts, va ganando @alvaro_23, cierra en 4:0\d$/);

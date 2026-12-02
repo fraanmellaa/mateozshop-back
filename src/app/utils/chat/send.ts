@@ -14,7 +14,8 @@ import { type BotPlatform, getBotCredentials } from "./botAccount";
  *    llama lo pide con `sinDirecto`.
  *  · Como mucho 450 caracteres; lo que sobra se corta con «…».
  *  · Al menos 1,5 segundos entre mensaje y mensaje en una misma plataforma.
- *  · En Twitch nunca salen enlaces ni la dirección de la web.
+ *  · En Twitch nunca salen enlaces ni la dirección de la web, salvo las webs
+ *    propias en los comandos de texto y los timers (`enlacesPropios`).
  *  · Nunca lanza: un fallo del chat no puede romper una predicción.
  */
 export type ChatSendResult = "sent" | "offline" | "not_connected" | "failed";
@@ -34,15 +35,32 @@ export function fitChatText(text: string, limit = CHAT_MESSAGE_LIMIT): string {
  * Twitch no admite enlaces ni promoción de la web: se quitan por si algún texto
  * los trae (los textos del bot ya se escriben sin ellos para Twitch).
  */
-export function twitchSafeText(text: string): string {
-  return text
+export function twitchSafeText(text: string, options: { enlacesPropios?: boolean } = {}): string {
+  // Las webs propias se apartan antes de filtrar y se devuelven después.
+  const kept: string[] = [];
+  const guarded = options.enlacesPropios
+    ? text.replace(/\S+/g, (word) => {
+        // «mateoz.com/bonos,»: la coma o el punto de detrás no son parte de la web.
+        const [, link, tail] = /^(.*?)([,.;:!?)»]*)$/.exec(word) ?? [word, word, ""];
+        return OWN_LINK.test(link) ? `\u0000${kept.push(link) - 1}\u0000${tail}` : word;
+      })
+    : text;
+  return guarded
     .replace(/\s*·?\s*(?:vincula tu cuenta en\s+|puja en\s+)?(?:https?:\/\/\S+|(?:www\.)?mateoz\.com\S*)/gi, "")
     .replace(/https?:\/\/\S+/gi, "")
     // Webs sin «https://» (stake.com, discord.gg/x…) tampoco.
     .replace(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:com|net|org|io|gg|es|bet|casino|tv|xyz|me|co|app|link|ly|win|vip|club|site|online|top|eu|uk|info|pro|live|fun)(?![\p{L}\p{N}])\S*/giu, "")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/\u0000(\d+)\u0000/g, (_, index: string) => kept[Number(index)] ?? "");
 }
+
+/**
+ * Webs propias que pueden salir en Twitch en los comandos de texto: mateoz.com
+ * (con su ruta y su ancla), la invitación del Discord y juegoseguro.es.
+ * Nunca la de un casino: los casinos van siempre por mateoz.com/bonos.
+ */
+const OWN_LINK = /^(?:mateoz\.com(?:\/[\w\-/#.]*)?|discord\.gg\/mateoz|juegoseguro\.es)$/i;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -104,11 +122,15 @@ async function post(platform: BotPlatform, content: string): Promise<ChatSendRes
 export type ChatSendOptions = {
   /** Mandarlo aunque esa plataforma no esté en directo (solo para respuestas a consultas). */
   sinDirecto?: boolean;
+  /** En Twitch, dejar las webs propias (comandos de texto y timers). */
+  enlacesPropios?: boolean;
 };
 
 /** Manda un mensaje al chat de esa plataforma. Devuelve qué ha pasado; nunca lanza. */
 export function enviarChat(plataforma: BotPlatform, texto: string, opciones: ChatSendOptions = {}): Promise<ChatSendResult> {
-  const content = fitChatText(plataforma === "twitch" ? twitchSafeText(texto) : texto);
+  const content = fitChatText(
+    plataforma === "twitch" ? twitchSafeText(texto, { enlacesPropios: opciones.enlacesPropios }) : texto
+  );
   if (!content) return Promise.resolve("failed");
 
   const run = async (): Promise<ChatSendResult> => {
