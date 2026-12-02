@@ -36,7 +36,19 @@ type TextCommand = {
   casino?: { name: string; offer: string };
   /** Habla de casinos (ver `CASINOS_EN_TWITCH`). */
   casinos?: boolean;
+  /** Empieza mencionando a quien lo escribe («@ana …»). */
+  mention?: boolean;
+  /** Solo en esa plataforma (en la otra no contesta). */
+  only?: ChatPlatform;
+  /** Texto que se calcula al momento (la hora). */
+  now?: () => string;
 };
+
+/** «En España son las 15:07». */
+export function spainTimeText(date = new Date()): string {
+  const time = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
+  return `En España son las ${time}`;
+}
 
 // El comando dice solo la oferta (quien lo escribe ya sabe de qué casino es);
 // el timer le pone el nombre delante (`withName`).
@@ -76,6 +88,53 @@ export const TEXT_COMMANDS = {
     text: "+18. El juego puede crear adicción. Juega con cabeza y pon tus límites",
     kick: "+18. El juego puede crear adicción. Juega con cabeza y pon tus límites · juegoseguro.es",
   },
+
+  // ───── los que había en StreamElements (Twitch), ahora en los dos chats ─────
+  ig: { text: "🐡 Principal: https://www.instagram.com/mateozfn/ 🎰 Slots: https://www.instagram.com/mateozslots/" },
+  redes: {
+    text: "Youtube 🎥 https://m.youtube.com/c/MateoZFN | Twitter 🕊️ https://twitter.com/MateoZFN | Instagram 📷 https://www.instagram.com/mateozfn/ | TikTok 🎶 https://vm.tiktok.com/ZMRR96sTo/",
+  },
+  youtube: { text: "Este es mi canal de Youtube https://www.youtube.com/c/MateoZfn", mention: true },
+  twitter: { text: "https://twitter.com/MateoZFN", mention: true },
+  kick: { text: "https://kick.com/mateoz", mention: true },
+  sub: {
+    text: "Te puedes suscribir gratis con Prime (!prime) o con una suscripción de nivel 1 (4€) https://www.twitch.tv/products/mateoz",
+    mention: true,
+    only: "twitch",
+  },
+  prime: { text: "Suscríbete GRATIS con Twitch PRIME a través de este enlace https://twitch.amazon.com/tp ✨", mention: true, only: "twitch" },
+  submovil: {
+    text: "⭐ Si estás desde el móvil puedes suscribirte a través de este enlace: https://www.twitch.tv/subs/mateoz 🎁",
+    mention: true,
+    only: "twitch",
+  },
+  ventajas: {
+    text: "No ver anuncios, emoticonos exclusivos, mayor porcentaje de puntos del canal, te leerá antes, poder comentar en el modo solo subs, el dinero de la sub/prime irá destinado a mejorar el set up.",
+    only: "twitch",
+  },
+  pc: {
+    text: "Procesador: Intel Core i9-10900K | RAM: 32 GB | Gráfica: GeForce RTX 3080 | Teclado: Razer Huntsman mini | Ratón: Glorious Model O | Cascos: HyperX Cloud Alpha | Alfombrilla: ZOWIE G-SR-SE",
+  },
+  hora: { text: "En España son las", now: () => spainTimeText() },
+  lorena: {
+    text: "Seguid a Lorena ✨ Instagram: https://www.instagram.com/lorenamissu/ TikTok: https://www.tiktok.com/@lorenamissu Twitch: https://www.twitch.tv/lorenamissu Twitter: https://twitter.com/lorenamissu",
+  },
+  edad: { text: "Mateo tiene 23 años" },
+  cumple: { text: "El cumpleaños de MateoZ es el 15 de octubre." },
+  errordisc: {
+    text: "Si no os deja entrar al Discord desde el móvil, solo tenéis que darle a los 3 puntitos de arriba y abrirlo con el navegador; de esa manera ya podréis entrar.",
+    mention: true,
+  },
+  mayus: { text: "No habléis en mayúsculas, si no el bot os baneará durante 60 segundos por el exceso de mayúsculas.", mention: true },
+  pedir: {
+    text: "Por favor NO pidas predicciones, NO pidas ningún juego, NO pidas que invite a otra persona, NO pidas que te dé mod, NO pidas sub ni que los lea, NO pidas VIP (si de verdad te lo mereces te lo regalarán, no siempre) y NO pidas que mire la tienda de Fortnite. Suele ser molesto pedir, disfruta el directo tal cual es.",
+    mention: true,
+  },
+  predi: { text: "No pidáis predicciones, eso es motivo de timeout.", mention: true },
+  predicciones: {
+    text: "No pidáis que hagan predicciones, los moderadores las harán cuando quieran. En el caso de molestar mucho, serás expulsado 10 minutos.",
+    mention: true,
+  },
 } satisfies Record<string, TextCommand>;
 
 export type TextCommandKey = keyof typeof TEXT_COMMANDS;
@@ -102,11 +161,36 @@ export const TEXT_COMMAND_ALIASES: Record<string, TextCommandKey> = {
   discord: "discord",
   horario: "horario",
   jr: "jr",
+  ig: "ig",
+  instagram: "ig",
+  redes: "redes",
+  youtube: "youtube",
+  yt: "youtube",
+  twitter: "twitter",
+  kick: "kick",
+  sub: "sub",
+  prime: "prime",
+  submovil: "submovil",
+  "submóvil": "submovil",
+  ventajas: "ventajas",
+  pc: "pc",
+  hora: "hora",
+  lorena: "lorena",
+  edad: "edad",
+  cumple: "cumple",
+  "cumpleaños": "cumple",
+  errordisc: "errordisc",
+  mayus: "mayus",
+  "mayús": "mayus",
+  pedir: "pedir",
+  predi: "predi",
+  predicciones: "predicciones",
 };
 
 /** ¿Ese comando se puede decir en esa plataforma? */
 export function textCommandAllowed(key: TextCommandKey, platform: ChatPlatform): boolean {
   const command: TextCommand = TEXT_COMMANDS[key];
+  if (command.only && command.only !== platform) return false;
   return platform !== "twitch" || CASINOS_EN_TWITCH || !command.casinos;
 }
 
@@ -141,12 +225,15 @@ export type TextOptions = {
   offers?: Offers;
   /** En los casinos, el nombre delante («Casino Barcelona: …»): para los timers. */
   withName?: boolean;
+  /** Quien escribió el comando, para los que le mencionan. */
+  who?: string;
 };
 
 /** Texto de un comando para esa plataforma (puro, para probarlo). */
 export function textCommandText(key: TextCommandKey, platform: ChatPlatform, options: TextOptions = {}): string {
   const command: TextCommand = TEXT_COMMANDS[key];
-  let text = command.text;
+  let text = command.now ? command.now() : command.text;
+  if (command.mention && options.who) text = `@${options.who} ${text}`;
   if (command.casino) {
     let offer = command.casino.offer;
     if (options.offers) {
@@ -188,7 +275,7 @@ async function loadOffers(): Promise<Offers> {
 export async function textCommandReply(
   key: TextCommandKey,
   platform: ChatPlatform,
-  options: { withName?: boolean } = {}
+  options: { withName?: boolean; who?: string } = {}
 ): Promise<string | null> {
   if (!textCommandAllowed(key, platform)) return null;
   const offers = "casino" in TEXT_COMMANDS[key] ? await loadOffers() : null;

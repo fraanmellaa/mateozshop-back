@@ -4,7 +4,7 @@ vi.mock("@/app/utils/bonuses", () => ({ getActiveBonuses: async () => [] }));
 
 import { isChatCommand, parseChatCommand } from "./commands";
 import { twitchSafeText } from "./send";
-import { TEXT_COMMANDS, type TextCommandKey, bonusAnchor, textCommandText, textCommandsHelp } from "./textCommands";
+import { TEXT_COMMANDS, type TextCommandKey, bonusAnchor, spainTimeText, textCommandAllowed, textCommandText, textCommandsHelp } from "./textCommands";
 import { TIMER_ORDER, nextTimer, timerDue } from "./timers";
 
 describe("comandos de texto", () => {
@@ -73,5 +73,30 @@ describe("timers", () => {
     expect(timerDue({ sentAt: 1000, index: 0 }, 10, 1000 + 200)).toBe("too_soon");
     expect(timerDue({ sentAt: 1000, index: 0 }, 2, 1000 + 300)).toBe("quiet_chat");
     expect(timerDue({ sentAt: 1000, index: 0 }, 3, 1000 + 300)).toBeNull();
+  });
+});
+
+describe("comandos que venían de StreamElements", () => {
+  it("mencionan a quien escribe y los de subs solo en Twitch", () => {
+    expect(parseChatCommand("!instagram")).toEqual({ type: "text", key: "ig" });
+    expect(parseChatCommand("!yt")).toEqual({ type: "text", key: "youtube" });
+    expect(parseChatCommand("!cumpleaños")).toEqual({ type: "text", key: "cumple" });
+    expect(textCommandText("youtube", "kick", { who: "ana" })).toBe("@ana Este es mi canal de Youtube https://www.youtube.com/c/MateoZfn");
+    expect(textCommandText("edad", "twitch", { who: "ana" })).toBe("Mateo tiene 23 años");
+    expect(textCommandAllowed("sub", "kick")).toBe(false);
+    expect(textCommandAllowed("sub", "twitch")).toBe(true);
+    expect(textCommandAllowed("ig", "kick")).toBe(true);
+  });
+
+  it("!hora: la de España al momento", () => {
+    expect(spainTimeText(new Date("2026-12-02T14:07:00Z"))).toBe("En España son las 15:07");
+    expect(spainTimeText(new Date("2026-07-02T14:07:00Z"))).toBe("En España son las 16:07");
+  });
+
+  it("en Twitch pasan las redes, y Stake y webs random no", () => {
+    const redes = textCommandText("redes", "twitch");
+    expect(twitchSafeText(redes, { enlacesPropios: true })).toBe(redes);
+    expect(twitchSafeText(textCommandText("lorena", "twitch"), { enlacesPropios: true })).toBe(textCommandText("lorena", "twitch"));
+    expect(twitchSafeText("ve a https://stake.com/x o kick.com.stake.com o https://instagram.com.evil.io/a", { enlacesPropios: true })).toBe("ve a o o");
   });
 });

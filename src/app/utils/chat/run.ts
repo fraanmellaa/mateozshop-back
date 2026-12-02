@@ -305,7 +305,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     if (command.type === "help") return void (await reply(context, commandsText(context.platform), QUERY));
     // !bonos, !discord, !tienda…: el mismo texto para todos, también sin directo.
     if (command.type === "text") {
-      const text = await textCommandReply(command.key, context.platform);
+      const text = await textCommandReply(command.key, context.platform, { who: chatName(context.chatterName) });
       if (text) await reply(context, text, { ...QUERY, enlacesPropios: true });
       return;
     }
