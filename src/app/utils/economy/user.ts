@@ -5,6 +5,7 @@ import { getPresenceStatus } from "./presence";
 import { streakDayPoints, streakWeeklyBonus, type DailyTier } from "./schema";
 import { getEconomySettings } from "./settings";
 import { adMonth } from "./time";
+import { shortCache } from "@/app/utils/overlays";
 
 export type PublicTier = {
   id: string;
@@ -98,19 +99,30 @@ const unwrap = (error: { message?: string } | null, what: string) => {
   if (error) throw new Error(`Economy ${what}: ${error.message}`);
 };
 
+/**
+ * Lo que es igual para todos (qué directos hay abiertos y el día de directo):
+ * se comparte 2 s entre todas las peticiones, en vez de dos consultas por usuario.
+ */
+const sharedLiveState = shortCache(async () => {
+  const [sessions, liveDayRaw] = await Promise.all([
+    getSupabaseAdmin().from("stream_sessions").select("platform").is("ended_at", null),
+    rpc<string | null>("economy_live_day", {}),
+  ]);
+  return { sessions, liveDayRaw };
+});
+
 export async function getUserEconomy(userId: number): Promise<UserEconomy> {
   const supabase = getSupabaseAdmin();
   const settings = await getEconomySettings();
   const nowSec = Math.floor(Date.now() / 1000);
   const month = adMonth();
 
-  const [sessions, userRes, streakRes, chatRes, bonusRes, liveDayRaw] = await Promise.all([
-    supabase.from("stream_sessions").select("platform").is("ended_at", null),
+  const [{ sessions, liveDayRaw }, userRes, streakRes, chatRes, bonusRes] = await Promise.all([
+    sharedLiveState(),
     supabase.from("users").select("total_points, used_points").eq("id", userId).limit(1),
     supabase.from("user_streaks").select("current_streak, best_streak, last_day, updated_at").eq("user_id", userId).limit(1),
     supabase.from("chat_activity").select("last_chat_at").eq("user_id", userId).limit(1),
     supabase.from("user_month_bonus").select("month, multiplier_pct").eq("user_id", userId).limit(1),
-    rpc<string | null>("economy_live_day", {}),
   ]);
   unwrap(sessions.error, "sessions");
   unwrap(userRes.error, "user");

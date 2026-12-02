@@ -149,7 +149,9 @@ export function bonusEvent(prediction: StreamOverlayPrediction): BonusOverlay | 
  * Los overlays preguntan cada 2 segundos: la respuesta se guarda un segundo por
  * instancia para que varios OBS abiertos no multipliquen las consultas.
  */
-export function shortCache<T>(load: () => Promise<T>, ttlMs = 1000): () => Promise<T> {
+// 2 s por defecto: con muchos overlays, espectadores y el bot pidiendo lo mismo,
+// la base de datos recibe una consulta cada 2 s por instancia y no una por petición.
+export function shortCache<T>(load: () => Promise<T>, ttlMs = 2000): () => Promise<T> {
   let hit: { value: T; expiresAt: number } | null = null;
   let pending: Promise<T> | null = null;
   return async () => {

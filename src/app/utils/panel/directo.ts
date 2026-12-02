@@ -148,7 +148,9 @@ async function loadState(): Promise<DirectoState> {
 
 // El panel pregunta cada 2 segundos: una lectura por segundo como mucho, por
 // muchos mods que lo tengan abierto.
-const cachedState = shortCache(loadState, 1000);
+// 3 s: el panel pide cada 2 s y puede haber varios mods con él abierto. Justo
+// después de una acción se lee sin caché (fresh), así que no se nota.
+const cachedState = shortCache(loadState, 3000);
 
 /** El estado que pinta la página. `fresh` salta la caché (justo después de una acción). */
 export function getDirectoState(fresh = false): Promise<DirectoState> {
