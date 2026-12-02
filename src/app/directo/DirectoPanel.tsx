@@ -755,7 +755,8 @@ function ClassicForm({
 }) {
   const [title, setTitle] = useState(initial?.titulo ?? "");
   const [options, setOptions] = useState<string[]>(initial ? initial.opciones.slice(0, 6) : ["", ""]);
-  const [seconds, setSeconds] = useState<number | null>(initial?.segundos ?? null);
+  // Por defecto 60 s, como el «¿cuánto paga?» (también al repetir la última). null = se cierra a mano.
+  const [seconds, setSeconds] = useState<number | null>(60);
   const titleRef = useRef<HTMLInputElement>(null);
   // Al repetir, el foco va al título con el texto seleccionado: se escribe la slot nueva y Enter.
   useEffect(() => {
@@ -878,9 +879,11 @@ function ClassicForm({
           value={seconds}
           onChange={setSeconds}
           options={[
-            { value: 60, label: "1 min" },
+            { value: 30, label: "30 s" },
+            { value: 60, label: "60 s" },
+            { value: 90, label: "90 s" },
             { value: 120, label: "2 min" },
-            { value: null, label: "Hasta que la cierre" },
+            { value: null, label: "Hasta que se cierre" },
           ]}
         />
       </div>
