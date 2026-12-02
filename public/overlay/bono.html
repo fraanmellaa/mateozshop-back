@@ -42,8 +42,8 @@ body.fondo{background:#3a3f47}
 #res .n{font-size:40px;font-weight:800;color:var(--gold);line-height:1.1}
 #res .g{margin-top:6px;font-size:16px;color:var(--text-2)}#res .g b{color:var(--text)}
 h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px}
-#lista{display:flex;flex-direction:column;gap:6px}
-.f{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:17px;animation:entra .35s ease-out}
+#lista{display:flex;flex-direction:column;gap:5px;overflow:hidden;height:calc(var(--filas,4) * 36px + (var(--filas,4) - 1) * 5px)}
+.f{flex:none;height:36px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:16px;animation:entra .35s ease-out}
 .f span{font-weight:500;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}
 .f b{font-weight:900;color:var(--gold)}
 .f .o{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);margin-right:8px;color:var(--text-2)}
@@ -103,6 +103,9 @@ h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-t
 <script>
 const P = new URLSearchParams(location.search);
 const KEY = P.get('key') || '', TEST = P.get('test');
+// Cuántos nombres se ven a la vez (?filas=N, de 1 a 6). Los nuevos entran arriba y empujan a los viejos: la tarjeta no crece.
+const FILAS = Math.min(6, Math.max(1, parseInt(P.get('filas') || '4', 10) || 4));
+document.documentElement.style.setProperty('--filas', FILAS);
 if (P.has('fondo')) document.body.classList.add('fondo');
 const $ = id => document.getElementById(id);
 const fmt = n => { const [e, d] = (Math.round(n * 100) / 100).toFixed(2).split('.'); return e.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (d !== '00' ? ',' + d : ''); };
@@ -162,7 +165,7 @@ function pintar() {
     res.classList.add('ver'); $('rn').textContent = num(d.resultado);
     $('rg').innerHTML = d.ganador ? `Gana <b>${esc(d.ganador.nombre)}</b> con ${num(d.ganador.numero)}` : 'Nadie ha participado';
     $('lt').textContent = 'Los más cerca';
-    lista.innerHTML = (d.cercanos || []).map((v, i) => `<div class="f${i ? '' : ' gana'}"><span>${i + 1}. ${esc(v.nombre)}</span><b>${num(v.numero)}</b></div>`).join('');
+    lista.innerHTML = (d.cercanos || []).slice(0, FILAS).map((v, i) => `<div class="f${i ? '' : ' gana'}"><span>${i + 1}. ${esc(v.nombre)}</span><b>${num(v.numero)}</b></div>`).join('');
     vistos.clear();
   } else {
     res.classList.remove('ver'); $('lt').textContent = 'Lo que pone la gente';
@@ -171,7 +174,7 @@ function pintar() {
       const el = document.createElement('div'); el.className = 'f';
       el.innerHTML = `<div class="q"><span class="o ${ORIGEN[v.origen] ? v.origen : 'web'}">${ORIGEN[v.origen] || 'Web'}</span><span>${esc(v.nombre)}</span></div><b>${num(v.numero)}</b>`;
       lista.prepend(el);
-      while (lista.children.length > 6) lista.lastChild.remove();
+      while (lista.children.length > FILAS) lista.lastChild.remove();
     }
   }
   $('pie').innerHTML = d.estado === 'abierta' ? `Pon tu número en el chat: <code>!paga 350</code> (en €)`
