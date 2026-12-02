@@ -305,5 +305,12 @@ export async function cashoutCrashBet(userId: number, input: { roundId: unknown 
     p_round_id: roundId,
   });
   dropCache();
-  return { bet: betPublic(row.bet, roundId), points: row.balance };
+  const result = { bet: betPublic(row.bet, roundId), points: row.balance };
+  if (row.bet.status !== "lost") return result;
+  // Llegó tarde: la ronda ya había explotado. Se dice en qué multiplicador, para que no parezca un fallo.
+  const point = await sharedView()
+    .then(({ view }) => view.history.find((item) => item.id === roundId)?.point ?? null)
+    .catch(() => null);
+  const mensaje = point ? `La ronda explotó en ${Number(point).toFixed(2).replace(".", ",")}×` : "La ronda ya había explotado";
+  return { ...result, mensaje };
 }

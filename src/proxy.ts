@@ -60,7 +60,15 @@ export async function proxy(request: NextRequest) {
       PUBLIC_API_PATHS.includes(pathname) ||
       SELF_AUTH_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
     ) {
-      return NextResponse.next();
+      const response = NextResponse.next();
+      // La extensión: CORS también en las respuestas de error, para que el
+      // navegador no las convierta en «no se pudo conectar».
+      if (pathname.startsWith("/api/extension/")) {
+        response.headers.set("Access-Control-Allow-Origin", "*");
+        response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        response.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      }
+      return response;
     }
 
     const panelApi = pathname.startsWith(DIRECTO_API_PREFIX);

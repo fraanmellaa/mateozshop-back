@@ -7,13 +7,27 @@ export const SUPABASE_SCHEMA = process.env.SUPABASE_SCHEMA || "public";
 
 let client: SupabaseClient | null = null;
 
+/**
+ * Ninguna llamada a Supabase espera más de esto. Si la base de datos se satura,
+ * es mejor fallar rápido que dejar cientos de peticiones colgadas 20 s o más
+ * (que además ocupan conexiones y lo empeoran). Si quien llama ya pone su
+ * propio límite, vale el más corto de los dos.
+ */
+export const SUPABASE_TIMEOUT_MS = 15_000;
+
+const fetchWithTimeout: typeof fetch = (input, init = {}) => {
+  const timeout = AbortSignal.timeout(SUPABASE_TIMEOUT_MS);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal });
+};
+
 /** Cliente de Supabase con service role sobre el esquema de la BD (`public`). Solo servidor. */
 export function getSupabaseAdmin(): SupabaseClient {
   if (!client) {
     client = createClient(
       requireEnv("SUPABASE_URL"),
       requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
-      { db: { schema: SUPABASE_SCHEMA }, auth: { persistSession: false } }
+      { db: { schema: SUPABASE_SCHEMA }, auth: { persistSession: false }, global: { fetch: fetchWithTimeout } }
     ) as unknown as SupabaseClient;
   }
   return client;

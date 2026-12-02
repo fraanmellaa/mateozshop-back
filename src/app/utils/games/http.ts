@@ -15,6 +15,26 @@ export function extensionOk(data: unknown) {
   return NextResponse.json({ success: true, data });
 }
 
+/** Texto para enseñar tal cual, en español, según el código del error. */
+const MENSAJES: Record<string, string> = {
+  INSUFFICIENT_POINTS: "No tienes puntos suficientes.",
+  NOT_ENOUGH_POINTS: "No tienes puntos suficientes.",
+  BETS_CLOSED: "Las apuestas de esta ronda ya están cerradas: espera a la siguiente.",
+  BET_NOT_FOUND: "No tienes apuesta en esta ronda.",
+  ROUND_NOT_FOUND: "Esa ronda ya no existe.",
+  ROUND_NOT_STARTED: "La ronda todavía no ha despegado.",
+  GAMES_PAUSED: "Los juegos están en pausa ahora mismo.",
+  RATE_LIMITED: "Vas muy rápido: espera un momento.",
+  USER_BANNED: "Tu cuenta está bloqueada.",
+  ADULT_REQUIRED: "Confirma en la web que eres mayor de edad para jugar.",
+  SERVER_BUSY: "El servidor va lento ahora mismo. Prueba otra vez en unos segundos.",
+  INTERNAL_SERVER_ERROR: "Ha fallado algo en el servidor. Prueba otra vez en unos segundos.",
+};
+
+const isTimeout = (error: unknown) =>
+  error instanceof Error &&
+  (error.name === "TimeoutError" || error.name === "AbortError" || /timeout|aborted/i.test(error.message));
+
 /** Traduce un error a la respuesta del contrato, sin filtrar mensajes internos. */
 export function gameErrorResponse(error: unknown, channel: Channel) {
   const account = accountErrorResponse(error);
@@ -25,13 +45,22 @@ export function gameErrorResponse(error: unknown, channel: Channel) {
     const code =
       channel === "web" && error.code === "INSUFFICIENT_POINTS" ? "NOT_ENOUGH_POINTS" : error.code;
     return NextResponse.json(
-      { success: false, error: code, ...error.extra },
+      { success: false, error: code, ...(MENSAJES[code] ? { mensaje: MENSAJES[code] } : {}), ...error.extra },
       { status: error.status }
     );
   }
 
+  // La base de datos no ha contestado a tiempo: 503 (se puede reintentar), no 500.
+  if (isTimeout(error)) {
+    console.error("Games API timeout:", error instanceof Error ? error.message : "unknown");
+    return NextResponse.json({ success: false, error: "SERVER_BUSY", mensaje: MENSAJES.SERVER_BUSY }, { status: 503 });
+  }
+
   console.error("Games API error:", error instanceof Error ? error.message : "unknown error");
-  return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  return NextResponse.json(
+    { success: false, error: "INTERNAL_SERVER_ERROR", mensaje: MENSAJES.INTERNAL_SERVER_ERROR },
+    { status: 500 }
+  );
 }
 
 type Context<B> = { userId: number; body: B };
