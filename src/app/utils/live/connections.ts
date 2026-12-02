@@ -37,14 +37,22 @@ export const TWITCH_AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
 
 // Kick: leer usuario y canal y suscribirse a eventos por webhook. Esta conexión
 // es solo para LEER el chat: quien escribe es la cuenta del bot (utils/chat/botAccount).
-const KICK_SCOPES = "user:read channel:read events:subscribe";
+// channel:write: cambiar el título y la categoría desde /directo.
+const KICK_SCOPES = "user:read channel:read channel:write events:subscribe";
 const KICK_EVENTS = ["chat.message.sent", "livestream.status.updated"] as const;
 // Twitch: leer el chat como el propio canal. Con el token de aplicación, EventSub
 // por webhook exige además user:bot (de quien chatea) y channel:bot (del canal).
 // channel:bot también deja que la cuenta del bot escriba en el canal.
 // moderator:read:chatters: leer quién está conectado al chat (puntos por minuto sin escribir).
 const TWITCH_CHATTERS_SCOPE = "moderator:read:chatters";
-const TWITCH_SCOPES = `user:read:chat user:bot channel:bot ${TWITCH_CHATTERS_SCOPE}`;
+// channel:manage:broadcast: cambiar el título y la categoría desde /directo.
+const TWITCH_SCOPES = `user:read:chat user:bot channel:bot ${TWITCH_CHATTERS_SCOPE} channel:manage:broadcast`;
+
+/** Permiso que hace falta en cada plataforma para cambiar el título del directo. */
+export const TITLE_SCOPES: Record<StreamerPlatform, string> = {
+  kick: "channel:write",
+  twitch: "channel:manage:broadcast",
+};
 const TWITCH_CHAT_EVENT = "channel.chat.message";
 const TWITCH_LIVE_EVENTS = ["stream.online", "stream.offline"] as const;
 
@@ -359,6 +367,23 @@ async function getStreamerToken(row: ConnectionRow): Promise<string> {
     await patchRow(row.platform, { last_error: `No se pudo renovar el token: ${errorText(error)}` });
     throw error;
   }
+}
+
+/**
+ * Lo necesario para llamar a la API de la plataforma como el canal: su id, un
+ * token vigente (renovado si hace falta) y los permisos que dio. null si el
+ * canal no está conectado. Lanza si el token no se puede renovar.
+ */
+export async function getStreamerAccess(
+  platform: StreamerPlatform
+): Promise<{ userId: string; token: string; scopes: string[] } | null> {
+  const row = await getRow(platform);
+  if (!row) return null;
+  return {
+    userId: row.platform_user_id,
+    token: await getStreamerToken(row),
+    scopes: (row.scopes ?? "").split(/[\s,]+/).filter(Boolean),
+  };
 }
 
 // ───────────────────────── suscripciones ─────────────────────────

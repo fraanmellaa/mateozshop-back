@@ -58,3 +58,23 @@ export const LLUVIA_BOTONES = [20, 50, 200, 1000] as const;
 export const lluviaSchema = z.object({
   puntos: z.number().int().min(LLUVIA_MIN, `Mínimo ${LLUVIA_MIN} puntos`).max(LLUVIA_MAX, `Máximo ${LLUVIA_MAX} puntos`),
 });
+
+// ───── título del directo (Twitch y Kick a la vez) ─────
+
+/** Lo más largo que admite Twitch. */
+export const TITULO_DIRECTO_MAX = 140;
+/** Categorías que se pueden elegir (por nombre, igual en Twitch y Kick). */
+export const TITULO_CATEGORIAS = ["Slots & Casino", "Just Chatting"] as const;
+
+export const tituloDirectoSchema = z.object({
+  titulo: z
+    .string({ message: "Escribe un título" })
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, "Escribe un título")
+        .max(TITULO_DIRECTO_MAX, `El título no puede pasar de ${TITULO_DIRECTO_MAX} caracteres`)
+    ),
+  categoria: z.enum(TITULO_CATEGORIAS, { message: "Esa categoría no está en la lista" }).nullish(),
+});

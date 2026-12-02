@@ -3,12 +3,19 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Timer, X } from "lucide-react";
+import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Timer, Type, X } from "lucide-react";
 import { toast } from "sonner";
 
+import type { PlatformTitle, TitleResult } from "@/app/utils/live/title";
 import type { PanelAction } from "@/app/utils/panel/actions";
 import type { DirectoClassic, DirectoLastClassic, DirectoState, DirectoTemplate } from "@/app/utils/panel/directo";
-import { LLUVIA_BOTONES, LLUVIA_MAX, LLUVIA_MIN } from "@/app/utils/panel/schemas";
+import {
+  LLUVIA_BOTONES,
+  LLUVIA_MAX,
+  LLUVIA_MIN,
+  TITULO_CATEGORIAS,
+  TITULO_DIRECTO_MAX,
+} from "@/app/utils/panel/schemas";
 
 /**
  * Panel del directo. Una columna en móvil, dos en ordenador. Pide el estado a
@@ -75,6 +82,8 @@ function actionText(action: PanelAction): string {
       return "anuló la predicción con puntos";
     case "lluvia":
       return `lanzó una lluvia de ${fmt(Number(d.puntos) || 0)} pts a ${fmt(Number(d.personas) || 0)} personas`;
+    case "titulo":
+      return `cambió el título del directo: ${String(d.titulo ?? "")}${d.categoria ? ` (${String(d.categoria)})` : ""}`;
     default:
       return action.accion;
   }
@@ -1006,6 +1015,222 @@ function RainCard({ state, act, busy, admin }: { state: DirectoState; act: Act; 
   );
 }
 
+// ───────────── título del directo ─────────────
+
+type TitlePlatform = "twitch" | "kick";
+const TITLE_PLATFORMS: TitlePlatform[] = ["twitch", "kick"];
+const TITLE_NAMES: Record<TitlePlatform, string> = { twitch: "Twitch", kick: "Kick" };
+/** Los 5 últimos títulos usados en este equipo. */
+const RECENT_TITLES_KEY = "directo:ultimos-titulos";
+const RECENT_TITLES_MAX = 5;
+
+function readRecentTitles(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_TITLES_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string").slice(0, RECENT_TITLES_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+function TitleCard() {
+  const [info, setInfo] = useState<Record<TitlePlatform, PlatformTitle> | null>(null);
+  const [titulo, setTitulo] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [sending, setSending] = useState(false);
+  const [resultados, setResultados] = useState<Record<TitlePlatform, TitleResult> | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+  const edited = useRef(false);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/directo/titulo", { cache: "no-store" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) return;
+      const next = data.plataformas as Record<TitlePlatform, PlatformTitle>;
+      setInfo(next);
+      // Se precarga el de Twitch (o el de Kick, si Twitch no lo da) mientras no se haya escrito nada.
+      if (!edited.current) setTitulo(next.twitch.titulo ?? next.kick.titulo ?? "");
+    } catch {
+      // Sin conexión: el bloque se queda como está.
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = setTimeout(() => {
+      setRecent(readRecentTitles());
+      load();
+    }, 0);
+    return () => clearTimeout(first);
+  }, [load]);
+
+  const clean = titulo.replace(/\s+/g, " ").trim();
+  const tooLong = clean.length > TITULO_DIRECTO_MAX;
+
+  const submit = async () => {
+    if (!clean || tooLong || sending) return;
+    setSending(true);
+    setResultados(null);
+    try {
+      const response = await fetch("/api/directo/titulo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ titulo: clean, categoria: categoria || null }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        toast.error(data?.error ?? "No se ha podido cambiar el título");
+        return;
+      }
+      const result = data.resultados as Record<TitlePlatform, TitleResult>;
+      setResultados(result);
+      const okCount = TITLE_PLATFORMS.filter((platform) => result[platform].ok).length;
+      if (okCount === 2) toast.success("Título cambiado en Twitch y Kick");
+      else if (okCount === 1) toast.warning("Solo se ha cambiado en una plataforma");
+      else toast.error("No se ha cambiado en ninguna plataforma");
+      if (okCount > 0) {
+        const next = [clean, ...readRecentTitles().filter((item) => item !== clean)].slice(0, RECENT_TITLES_MAX);
+        try {
+          localStorage.setItem(RECENT_TITLES_KEY, JSON.stringify(next));
+        } catch {
+          // Sin localStorage no se recuerdan, nada más.
+        }
+        setRecent(next);
+        edited.current = false;
+        load();
+      }
+    } catch {
+      toast.error("Sin conexión. No se ha enviado.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const reconnect = info ? TITLE_PLATFORMS.filter((platform) => info[platform].conectado && !info[platform].permiso) : [];
+  const readErrors = info
+    ? TITLE_PLATFORMS.filter((platform) => !reconnect.includes(platform) && info[platform].error).map((platform) => info[platform].error!)
+    : [];
+  const differ = info && info.twitch.titulo !== null && info.kick.titulo !== null && info.twitch.titulo !== info.kick.titulo;
+
+  return (
+    <section className={`${cardClass} mb-4`}>
+      <CardTitle icon={<Type size={18} />}>Título del directo</CardTitle>
+      <div className="grid gap-3">
+        {reconnect.length > 0 && (
+          <p className="rounded-xl border border-[#4a3a1a] bg-[#1d1709] px-3 py-2 text-sm text-[#ffd27a]">
+            Vuelve a conectar {reconnect.map((platform) => TITLE_NAMES[platform]).join(" y ")} en{" "}
+            <Link href="/connections" className="font-bold underline underline-offset-2">
+              Conexiones
+            </Link>{" "}
+            para poder cambiar el título.
+          </p>
+        )}
+        {readErrors.map((text) => (
+          <p key={text} className="text-sm text-[#ff8f9c]">
+            {text}
+          </p>
+        ))}
+        <div>
+          <label className={labelClass} htmlFor="titulo-directo">
+            Título
+          </label>
+          <input
+            id="titulo-directo"
+            className={inputClass}
+            value={titulo}
+            maxLength={TITULO_DIRECTO_MAX + 20}
+            placeholder={info ? "Escribe el título del directo" : "Cargando el título actual…"}
+            onChange={(e) => {
+              edited.current = true;
+              setTitulo(e.target.value);
+            }}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
+          <div className="mt-1 flex justify-between gap-3 text-xs text-[#8a94a8]">
+            <span>
+              {info?.twitch.categoria || info?.kick.categoria
+                ? `Categoría ahora: ${[info?.twitch.categoria && `Twitch ${info.twitch.categoria}`, info?.kick.categoria && `Kick ${info.kick.categoria}`]
+                    .filter(Boolean)
+                    .join(" · ")}`
+                : ""}
+            </span>
+            <span className={`tabular-nums ${tooLong ? "text-[#ff8f9c]" : ""}`}>
+              {clean.length}/{TITULO_DIRECTO_MAX}
+            </span>
+          </div>
+          {differ && (
+            <div className="mt-2 grid gap-0.5 text-xs text-[#8a94a8]">
+              <span>
+                <b className="text-[#a970ff]">Twitch:</b> {info!.twitch.titulo}
+              </span>
+              <span>
+                <b className="text-[#53fc18]">Kick:</b> {info!.kick.titulo}
+              </span>
+            </div>
+          )}
+        </div>
+        {recent.length > 0 && (
+          <div>
+            <span className={labelClass}>Últimos usados</span>
+            <div className="flex flex-wrap gap-2">
+              {recent.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  title={item}
+                  onClick={() => {
+                    edited.current = true;
+                    setTitulo(item);
+                  }}
+                  className="max-w-full truncate rounded-lg border border-[#243045] bg-[#161d2b] px-3 py-1.5 text-left text-xs text-[#c3cbda] hover:border-[#3a4a66] sm:max-w-[16rem]"
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+          <div>
+            <label className={labelClass} htmlFor="categoria-directo">
+              Categoría
+            </label>
+            <select
+              id="categoria-directo"
+              className={inputClass}
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value)}
+            >
+              <option value="">No cambiar</option>
+              {TITULO_CATEGORIAS.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Btn kind="gold" className="self-end" disabled={sending || !clean || tooLong} onClick={submit}>
+            {sending ? "Cambiando…" : "Cambiar en Twitch y Kick"}
+          </Btn>
+        </div>
+        {resultados && (
+          <ul className="grid gap-1 text-sm">
+            {TITLE_PLATFORMS.map((platform) => {
+              const result = resultados[platform];
+              return (
+                <li key={platform} className={result.ok ? "text-[#4ade80]" : "text-[#ff8f9c]"}>
+                  <b>{TITLE_NAMES[platform]}:</b> {result.ok ? "✓ Cambiado" : `✗ ${result.error ?? "No se ha podido cambiar"}`}
+                  {result.aviso && <span className="block text-xs text-[#ffd27a]">{result.aviso}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // ───────────── página ─────────────
 
 export default function DirectoPanel({ yo }: { yo: Yo }) {
@@ -1140,6 +1365,7 @@ export default function DirectoPanel({ yo }: { yo: Yo }) {
         <p className="py-16 text-center text-[#8a94a8]">Cargando…</p>
       ) : (
         <>
+          <TitleCard />
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <BonusCard state={state} now={now} act={act} busy={busy} />
             <div className="grid gap-4">
