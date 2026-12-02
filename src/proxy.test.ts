@@ -101,3 +101,19 @@ describe("proxy · quién entra a qué", () => {
     expect(await outcome(request("/settings"))).toBe("/login");
   });
 });
+
+describe("proxy · CORS de la API de la extensión", () => {
+  it("las peticiones de la extensión (también OPTIONS) salen con CORS, sea cual sea la respuesta de la ruta", async () => {
+    for (const method of ["GET", "POST", "OPTIONS"]) {
+      const response = await proxy(request("/api/extension/games/crash/cashout", undefined, { method }));
+      expect(response.headers.get("x-middleware-next"), method).toBe("1");
+      expect(response.headers.get("access-control-allow-origin"), method).toBe("*");
+      expect(response.headers.get("access-control-allow-headers"), method).toMatch(/Authorization/);
+    }
+  });
+
+  it("el resto de rutas no llevan CORS abierto", async () => {
+    const response = await proxy(request("/api/overlay/bono"));
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

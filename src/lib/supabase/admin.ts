@@ -15,11 +15,14 @@ let client: SupabaseClient | null = null;
  */
 export const SUPABASE_TIMEOUT_MS = 15_000;
 
-const fetchWithTimeout: typeof fetch = (input, init = {}) => {
-  const timeout = AbortSignal.timeout(SUPABASE_TIMEOUT_MS);
-  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  return fetch(input, { ...init, signal });
-};
+/** `fetch` que se corta solo a los `ms` milisegundos (o antes, si quien llama lo corta). */
+export function fetchWithTimeout(ms: number, base: typeof fetch = (...args) => fetch(...args)): typeof fetch {
+  return (input, init = {}) => {
+    const timeout = AbortSignal.timeout(ms);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    return base(input, { ...init, signal });
+  };
+}
 
 /** Cliente de Supabase con service role sobre el esquema de la BD (`public`). Solo servidor. */
 export function getSupabaseAdmin(): SupabaseClient {
@@ -27,7 +30,7 @@ export function getSupabaseAdmin(): SupabaseClient {
     client = createClient(
       requireEnv("SUPABASE_URL"),
       requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
-      { db: { schema: SUPABASE_SCHEMA }, auth: { persistSession: false }, global: { fetch: fetchWithTimeout } }
+      { db: { schema: SUPABASE_SCHEMA }, auth: { persistSession: false }, global: { fetch: fetchWithTimeout(SUPABASE_TIMEOUT_MS) } }
     ) as unknown as SupabaseClient;
   }
   return client;
