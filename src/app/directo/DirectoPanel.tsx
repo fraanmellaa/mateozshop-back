@@ -410,6 +410,8 @@ function BonusForm({ act, busy, defaultPrize }: { act: Act; busy: boolean; defau
             { value: 60, label: "60 s" },
             { value: 90, label: "90 s" },
             { value: 120, label: "2 min" },
+            // 0 = sin tiempo: la votación se cierra a mano con el botón.
+            { value: 0, label: "Hasta que se cierre" },
           ]}
         />
       </div>
