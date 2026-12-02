@@ -120,6 +120,9 @@ export const TEXT_COMMANDS = {
     text: "Seguid a Lorena ✨ Instagram: https://www.instagram.com/lorenamissu/ TikTok: https://www.tiktok.com/@lorenamissu Twitch: https://www.twitch.tv/lorenamissu Twitter: https://twitter.com/lorenamissu",
   },
   edad: { text: "Mateo tiene 23 años" },
+  tts: {
+    text: "🗣️ ¡Voces nuevas en el TTS! Elige voz y sonidos aquí: https://mateoz.com/tts · copia tu mensaje y canjéalo con los puntos del canal de Twitch 🎙️",
+  },
   playlist: { text: "🎧 Playlist DOPAMINA del directo: https://open.spotify.com/playlist/4DMHylmW1jzrNlyAgJLLno" },
   cumple: { text: "El cumpleaños de MateoZ es el 15 de octubre." },
   errordisc: {
@@ -178,6 +181,8 @@ export const TEXT_COMMAND_ALIASES: Record<string, TextCommandKey> = {
   hora: "hora",
   lorena: "lorena",
   edad: "edad",
+  tts: "tts",
+  voces: "tts",
   playlist: "playlist",
   musica: "playlist",
   "música": "playlist",

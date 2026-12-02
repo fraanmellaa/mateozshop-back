@@ -83,6 +83,8 @@ describe("comandos que venían de StreamElements", () => {
     expect(parseChatCommand("!cumpleaños")).toEqual({ type: "text", key: "cumple" });
     expect(parseChatCommand("!musica")).toEqual({ type: "text", key: "playlist" });
     expect(parseChatCommand("!spotify")).toEqual({ type: "text", key: "playlist" });
+    expect(parseChatCommand("!voces")).toEqual({ type: "text", key: "tts" });
+    expect(textCommandText("tts", "kick")).toContain("https://mateoz.com/tts");
     const playlist = textCommandText("playlist", "twitch");
     expect(twitchSafeText(playlist, { enlacesPropios: true })).toBe(playlist);
     expect(textCommandText("youtube", "kick", { who: "ana" })).toBe("@ana Este es mi canal de Youtube https://www.youtube.com/c/MateoZfn");
