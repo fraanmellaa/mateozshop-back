@@ -57,9 +57,10 @@ export default function ModsSection({ available, mods }: { available: boolean; m
     <section className="mt-10 rounded-md border p-4">
       <h2 className="text-lg font-semibold">Mods del directo</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Un mod entra con su usuario y su contraseña y solo ve el panel del directo (/directo): el «¿cuánto paga el
-        bono?», las predicciones con puntos y las lluvias. No ve usuarios, pedidos, economía ni ajustes. Al desactivarlo
-        deja de poder entrar al momento.
+        Un mod entra con su usuario y su contraseña y solo ve las predicciones del directo (/directo): el «¿cuánto paga
+        el bono?» y las predicciones con puntos. No puede lanzar lluvias ni cambiar el título, y no ve usuarios,
+        pedidos, economía ni ajustes. Al desactivarlo deja de poder entrar al momento. El panel completo solo se entra
+        con el usuario de admin.
       </p>
 
       {!available ? (

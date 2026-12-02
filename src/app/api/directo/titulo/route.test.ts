@@ -46,6 +46,13 @@ describe("/api/directo/titulo", () => {
     expect(state.sets).toEqual([]);
   });
 
+  it("un mod no puede ni leer ni cambiar el título", async () => {
+    state.user = { username: "pepe", role: "mod" };
+    expect((await GET(new NextRequest("http://localhost/api/directo/titulo"))).status).toBe(403);
+    expect((await post({ titulo: "Hola" })).status).toBe(403);
+    expect(state.sets).toEqual([]);
+  });
+
   it("devuelve el resultado de cada plataforma por separado", async () => {
     const response = await post({ titulo: "  Bonus   hunt ", categoria: "Slots & Casino" });
     expect(response.status).toBe(200);
@@ -59,9 +66,9 @@ describe("/api/directo/titulo", () => {
 
   it("rechaza títulos vacíos, de más de 140 y categorías fuera de la lista", async () => {
     expect((await post({ titulo: "   " })).status).toBe(400);
-    state.user = { username: "otro1", role: "mod" };
+    state.user = { username: "otro1", role: "admin" };
     expect((await post({ titulo: "x".repeat(141) })).status).toBe(400);
-    state.user = { username: "otro2", role: "mod" };
+    state.user = { username: "otro2", role: "admin" };
     expect((await post({ titulo: "Hola", categoria: "Fortnite" })).status).toBe(400);
     expect(state.sets).toEqual([]);
   });

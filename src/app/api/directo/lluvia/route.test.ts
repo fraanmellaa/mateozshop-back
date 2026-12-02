@@ -14,7 +14,13 @@ const action = vi.hoisted(() => ({
   run: null as null | ((input: { puntos: number }, user: { role: string; username: string }) => Promise<unknown>),
 }));
 vi.mock("@/app/utils/panel/directo", () => ({
-  DirectoRefusal: class extends Error {},
+  DirectoRefusal: class extends Error {
+    status: number;
+    constructor(message: string, status = 409) {
+      super(message);
+      this.status = status;
+    }
+  },
   directoAction: (_name: string, _schema: unknown, run: typeof action.run) => {
     action.run = run;
     return async () => new Response(null);
@@ -24,9 +30,14 @@ vi.mock("@/app/utils/panel/directo", () => ({
 await import("./route");
 
 describe("POST /api/directo/lluvia", () => {
-  it("el admin (MateoZ) puede sin directo; un mod, solo en directo", async () => {
+  it("el admin (MateoZ) puede, también sin directo", async () => {
     await action.run!({ puntos: 50 }, { role: "admin", username: "mateoz" });
-    await action.run!({ puntos: 50 }, { role: "mod", username: "pepe" });
-    expect(state.calls.map((call) => call.allowOffline)).toEqual([true, false]);
+    expect(state.calls.map((call) => call.allowOffline)).toEqual([true]);
+  });
+
+  it("un mod no puede lanzar lluvias (solo lleva las predicciones)", async () => {
+    state.calls = [];
+    await expect(action.run!({ puntos: 50 }, { role: "mod", username: "pepe" })).rejects.toMatchObject({ status: 403 });
+    expect(state.calls).toEqual([]);
   });
 });

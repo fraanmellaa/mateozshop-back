@@ -19,14 +19,15 @@ const MOTIVOS: Record<StreamPointsRefusal, string> = {
 };
 
 // Lluvia de puntos: la misma función que el Stream Deck y `!lluvia`, con el
-// mismo tope diario por persona. Los mods, solo con el directo en marcha; el
-// admin (MateoZ) también sin directo, como con su Stream Deck. Quien ya ha
-// llegado al tope no cobra nada más (si lo pedido no cabe, se da lo que queda).
+// mismo tope diario por persona. Solo el admin (MateoZ), también sin directo:
+// los mods solo llevan las predicciones. Quien ya ha llegado al tope no cobra
+// nada más (si lo pedido no cabe, se da lo que queda).
 export const POST = directoAction("lluvia", lluviaSchema, async ({ puntos }, user) => {
+  if (user.role !== "admin") throw new DirectoRefusal("Las lluvias solo las lanza MateoZ.", 403);
   const result = await grantStreamPoints({
     points: puntos,
     issuer: { platform: "streamdeck", id: `panel:${user.username}` },
-    allowOffline: user.role === "admin",
+    allowOffline: true,
   });
   if (!result.ok) throw new DirectoRefusal(MOTIVOS[result.reason], result.reason === "INVALID_AMOUNT" ? 400 : 409);
   // El mismo mensaje en el chat que con el comando (en segundo plano).

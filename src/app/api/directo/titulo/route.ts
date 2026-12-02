@@ -10,11 +10,14 @@ import { memoryRateLimit } from "@/app/utils/rateLimit";
 export const dynamic = "force-dynamic";
 
 const fail = (error: string, status: number) => NextResponse.json({ success: false, error }, { status, headers: noStore });
+// El título del directo solo lo cambia el admin (MateoZ): los mods solo llevan las predicciones.
+const soloAdmin = () => fail("El título solo lo cambia MateoZ.", 403);
 
 /** Título y categoría que tiene ahora el directo en cada plataforma (y si hay permiso para cambiarlo). */
 export async function GET(request: NextRequest) {
   const user = await getPanelUser(request);
   if (!user) return unauthorized();
+  if (user.role !== "admin") return soloAdmin();
   return NextResponse.json({ success: true, plataformas: await getStreamTitles() }, { headers: noStore });
 }
 
@@ -25,6 +28,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getPanelUser(request);
   if (!user) return unauthorized();
+  if (user.role !== "admin") return soloAdmin();
   if (!memoryRateLimit(`directo-titulo:${user.username}`, { max: 1, windowSeconds: 3 })) {
     return fail("Vas muy rápido: espera un par de segundos.", 429);
   }

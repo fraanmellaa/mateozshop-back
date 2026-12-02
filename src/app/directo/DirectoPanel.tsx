@@ -1467,12 +1467,13 @@ export default function DirectoPanel({ yo }: { yo: Yo }) {
         <p className="py-16 text-center text-[#8a94a8]">Cargando…</p>
       ) : (
         <>
-          <TitleCard />
+          {/* Título y lluvias: solo MateoZ. Un mod solo lleva las predicciones. */}
+          {yo.rol === "admin" && <TitleCard />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <BonusCard state={state} now={now} act={act} busy={busy} />
             <div className="grid gap-4">
               <ClassicCard state={state} now={now} act={act} busy={busy} />
-              <RainCard state={state} act={act} busy={busy} admin={yo.rol === "admin"} />
+              {yo.rol === "admin" && <RainCard state={state} act={act} busy={busy} admin />}
             </div>
           </div>
 
