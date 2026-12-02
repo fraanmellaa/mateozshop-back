@@ -58,11 +58,11 @@ export function twitchSafeText(text: string, options: { enlacesPropios?: boolean
 /**
  * Webs que pueden salir en Twitch en los comandos de texto: mateoz.com (con su
  * ruta y su ancla), la invitación del Discord, juegoseguro.es y las redes
- * (Instagram, YouTube, Twitter/X, TikTok, Kick, Twitch y Prime). Nunca la de
+ * (Instagram, YouTube, Twitter/X, TikTok, Kick, Twitch, Prime y Spotify). Nunca la de
  * un casino: los casinos van siempre por mateoz.com/bonos.
  */
 const OWN_LINK =
-  /^(?:(?:https?:\/\/)?(?:(?:www|m|vm)\.)?(?:mateoz\.com|instagram\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|tiktok\.com|kick\.com|twitch\.tv|twitch\.amazon\.com)(?:\/[\w\-/#.@?=&%]*)?|discord\.gg\/mateoz|juegoseguro\.es)$/i;
+  /^(?:(?:https?:\/\/)?(?:(?:www|m|vm)\.)?(?:mateoz\.com|instagram\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|tiktok\.com|kick\.com|twitch\.tv|twitch\.amazon\.com|open\.spotify\.com)(?:\/[\w\-/#.@?=&%]*)?|discord\.gg\/mateoz|juegoseguro\.es)$/i;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
