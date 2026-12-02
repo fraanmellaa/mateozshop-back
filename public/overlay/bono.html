@@ -111,6 +111,17 @@ const ORIGEN = { kick: 'Kick', twitch: 'Twitch', web: 'Extensión', discord: 'Di
 
 const RESULTADO_MS = 5000;                 // el resultado se ve 5 s y se funde
 let finClave = null, finDesde = 0;
+// Al cargar la página (p. ej. al abrir OBS) no se enseña una predicción que ya estaba cerrada o con
+// resultado: solo las que se abren o se cierran mientras el overlay está cargado.
+let primeraCarga = !TEST;
+function saltarYaCerrada(d) {
+  if (!primeraCarga || !d) return;
+  primeraCarga = false;
+  if (d.estado !== 'resultado' && d.estado !== 'cerrada') return;
+  finClave = (d.id != null ? String(d.id) : d.titulo) + '|' + d.estado + '|' + (d.ganadora || d.resultado || '');
+  finDesde = 0;
+  if (typeof rulHecha !== 'undefined') rulHecha = (d.id != null ? d.id : d.titulo) + '|empate';
+}
 /** true si el resultado ya lleva 5 s en pantalla (y hay que fundirlo). */
 function resultadoVisto(d) {
   // Al cerrarse (esperando resultado) y con el resultado: cada estado se ve 5 s y se funde.
@@ -124,7 +135,8 @@ function resultadoVisto(d) {
 
 function pintar() {
   const d = datos, p = $('p');
-  if (!d || d.estado === 'nada') { p.classList.remove('ver'); vistos.clear(); $('lista').innerHTML = ''; return; }
+  if (!d || d.estado === 'nada') { primeraCarga = false; p.classList.remove('ver'); vistos.clear(); $('lista').innerHTML = ''; return; }
+  saltarYaCerrada(d);
   if (rulGirando) return;                    // la ruleta del empate está en pantalla
   if (d.estado === 'resultado' && Array.isArray(d.empate) && d.empate.length > 1) {
     const clave = (d.id != null ? d.id : d.titulo) + '|empate';
