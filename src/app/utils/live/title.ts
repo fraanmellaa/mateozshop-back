@@ -86,7 +86,7 @@ async function readOne(platform: StreamerPlatform): Promise<PlatformTitle> {
       categoria: typeof categoria === "string" && categoria ? categoria : null,
     };
     // Kick devuelve el título vacío cuando no hay directo (comprobado con la API real).
-    if (platform === "kick" && !result.titulo) result.nota = "Kick no enseña el título cuando no hay directo";
+    if (platform === "kick" && !result.titulo) result.nota = "sin directo, la API de Kick no devuelve el título (aunque sí lo guarda)";
     return result;
   } catch (error) {
     return { ...empty, conectado: true, permiso, error: errorText(platform, error) };

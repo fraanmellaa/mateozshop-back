@@ -117,7 +117,7 @@ describe("título del directo", () => {
       permiso: true,
       titulo: null,
       categoria: null,
-      nota: "Kick no enseña el título cuando no hay directo",
+      nota: "sin directo, la API de Kick no devuelve el título (aunque sí lo guarda)",
       ultimo: "El último",
     });
   });
