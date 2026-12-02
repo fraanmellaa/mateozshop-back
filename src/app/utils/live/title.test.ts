@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   access: {} as Record<string, { userId: string; token: string; scopes: string[] } | null | "caducado">,
   calls: [] as Array<{ url: string; method: string; body: unknown }>,
   replies: [] as Array<{ match: RegExp; status: number; body?: unknown }>,
+  last: null as string | null,
 }));
 
 vi.mock("./connections", () => ({
@@ -16,6 +17,18 @@ vi.mock("./connections", () => ({
   },
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  getSupabaseAdmin: () => ({
+    from: () => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: state.last ? [{ value: { titulo: state.last } }] : [] }) }) }),
+      upsert: async (row: { value: { titulo: string } }) => {
+        state.last = row.value.titulo;
+        return { error: null };
+      },
+    }),
+  }),
+}));
+
 const { getStreamTitles, setStreamTitles } = await import("./title");
 
 const ok = { kick: { userId: "77", token: "k", scopes: ["channel:write"] }, twitch: { userId: "88", token: "t", scopes: ["channel:manage:broadcast"] } };
@@ -25,6 +38,7 @@ beforeEach(() => {
   state.access = { ...ok };
   state.calls = [];
   state.replies = [];
+  state.last = null;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     state.calls.push({ url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : null });
     const reply = state.replies.find((item) => item.match.test(`${init.method ?? "GET"} ${url}`));
@@ -88,6 +102,23 @@ describe("título del directo", () => {
     expect(await setStreamTitles("Hola")).toEqual({
       twitch: { ok: false, error: "Twitch no está conectado en Conexiones" },
       kick: { ok: false, error: "Kick: la conexión ha caducado, vuelve a conectarla en Conexiones" },
+    });
+  });
+
+  it("Kick sin directo da el título vacío: se dice y se enseña el último puesto desde el panel", async () => {
+    await setStreamTitles("El último");
+    state.replies = [
+      { match: /GET .*helix\/channels/, status: 200, body: { data: [{ title: "T", game_name: "Slots & Casino" }] } },
+      { match: /GET .*public\/v1\/channels/, status: 200, body: { data: [{ stream_title: "", category: { id: 0, name: "" } }] } },
+    ];
+    const titles = await getStreamTitles();
+    expect(titles.kick).toEqual({
+      conectado: true,
+      permiso: true,
+      titulo: null,
+      categoria: null,
+      nota: "Kick no enseña el título cuando no hay directo",
+      ultimo: "El último",
     });
   });
 

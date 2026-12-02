@@ -1,6 +1,7 @@
 import { HELIX } from "@/app/utils/twitch/helix";
 import { TITULO_DIRECTO_MAX } from "@/app/utils/panel/schemas";
 import { requireEnv } from "@/lib/env";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { KICK_API, type StreamerPlatform, TITLE_SCOPES, getStreamerAccess } from "./connections";
 
@@ -23,6 +24,10 @@ export type PlatformTitle = {
   titulo: string | null;
   categoria: string | null;
   error?: string;
+  /** Aviso que no es un error (p. ej. Kick no da el título sin directo). */
+  nota?: string;
+  /** Kick sin directo: el último título que se puso desde el panel, si lo hay. */
+  ultimo?: string | null;
 };
 
 export type TitleResult = { ok: boolean; error?: string; aviso?: string };
@@ -74,12 +79,15 @@ async function readOne(platform: StreamerPlatform): Promise<PlatformTitle> {
     const row = (await res.json())?.data?.[0] ?? {};
     const titulo = platform === "twitch" ? row.title : row.stream_title;
     const categoria = platform === "twitch" ? row.game_name : row.category?.name;
-    return {
+    const result: PlatformTitle = {
       conectado: true,
       permiso,
-      titulo: typeof titulo === "string" ? titulo : null,
+      titulo: typeof titulo === "string" && titulo.trim() ? titulo : null,
       categoria: typeof categoria === "string" && categoria ? categoria : null,
     };
+    // Kick devuelve el título vacío cuando no hay directo (comprobado con la API real).
+    if (platform === "kick" && !result.titulo) result.nota = "Kick no enseña el título cuando no hay directo";
+    return result;
   } catch (error) {
     return { ...empty, conectado: true, permiso, error: errorText(platform, error) };
   }
@@ -87,8 +95,32 @@ async function readOne(platform: StreamerPlatform): Promise<PlatformTitle> {
 
 /** Título y categoría que tiene ahora cada plataforma. */
 export async function getStreamTitles(): Promise<Record<StreamerPlatform, PlatformTitle>> {
-  const [twitch, kick] = await Promise.all(STREAM_PLATFORMS.map(readOne));
+  const [[twitch, kick], last] = await Promise.all([Promise.all(STREAM_PLATFORMS.map(readOne)), readLastTitle()]);
+  if (kick.nota && last) kick.ultimo = last;
   return { twitch, kick };
+}
+
+// El último título que se puso desde el panel (para Kick sin directo).
+const LAST_TITLE_KEY = "directo_ultimo_titulo";
+
+async function readLastTitle(): Promise<string | null> {
+  try {
+    const { data } = await getSupabaseAdmin().from("app_settings").select("value").eq("key", LAST_TITLE_KEY).limit(1);
+    const value = data?.[0]?.value as { titulo?: unknown } | undefined;
+    return typeof value?.titulo === "string" ? value.titulo : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveLastTitle(titulo: string): Promise<void> {
+  try {
+    await getSupabaseAdmin()
+      .from("app_settings")
+      .upsert({ key: LAST_TITLE_KEY, value: { titulo }, updated_at: Math.floor(Date.now() / 1000) }, { onConflict: "key" });
+  } catch {
+    // Solo sirve para enseñarlo luego: si falla, no pasa nada.
+  }
 }
 
 // ───────────── cambiar ─────────────
@@ -153,5 +185,6 @@ export async function setStreamTitles(
 ): Promise<Record<StreamerPlatform, TitleResult>> {
   const clean = titulo.replace(/\s+/g, " ").trim().slice(0, TITULO_DIRECTO_MAX);
   const [twitch, kick] = await Promise.all(STREAM_PLATFORMS.map((platform) => setOne(platform, clean, categoria)));
+  if (kick.ok) await saveLastTitle(clean);
   return { twitch, kick };
 }
