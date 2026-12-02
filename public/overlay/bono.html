@@ -12,7 +12,7 @@ html,body{background:transparent;overflow:hidden;font-family:Rubik,system-ui,san
 /* Diseñado a 1920x1080: con otro tamaño de fuente se escala entero (ver el script del final). */
 body{width:1920px;height:1080px;transform-origin:0 0}
 body.fondo{background:#3a3f47}
-#p{position:absolute;left:60px;top:60px;width:560px;padding:24px 24px 20px;border-radius:22px;background:radial-gradient(500px 260px at 85% -10%,rgba(255,176,32,.10),transparent 60%),rgba(9,12,19,.95);border:2px solid var(--gold);box-shadow:0 0 36px rgba(255,176,32,.22),0 20px 60px rgba(0,0,0,.55);transition:opacity .4s,transform .4s;opacity:0;transform:translateY(-12px)}
+#p{position:absolute;left:60px;top:60px;width:560px;padding:22px 24px 14px;border-radius:22px;background:radial-gradient(500px 260px at 85% -10%,rgba(255,176,32,.10),transparent 60%),rgba(9,12,19,.95);border:2px solid var(--gold);box-shadow:0 0 36px rgba(255,176,32,.22),0 20px 60px rgba(0,0,0,.55);transition:opacity .4s,transform .4s;opacity:0;transform:translateY(-12px)}
 #p.ver{opacity:1;transform:none}
 /* El resultado se ve 5 s y se va con un fundido suave. */
 #p.fin{transition:opacity 1.5s ease,transform 1.5s ease}
@@ -24,8 +24,8 @@ body.fondo{background:#3a3f47}
 #est.cerrada{background:#ff4d6d;color:#fff}
 #est.resultado{background:var(--gold);color:#1a1205}
 #tit{font-weight:900;font-size:26px;line-height:1.12;text-align:center;text-transform:uppercase}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0 12px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-.stats div{text-align:center;padding:11px 0}.stats div+div{border-left:1px solid var(--border)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 10px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.stats div{text-align:center;padding:8px 0}.stats div+div{border-left:1px solid var(--border)}
 .stats small{display:block;font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-transform:uppercase}
 .stats b{display:inline-flex;align-items:center;gap:6px;font-size:26px;font-weight:900;margin-top:2px}
 .stats b img{width:18px;height:18px}
@@ -42,8 +42,8 @@ body.fondo{background:#3a3f47}
 #res .n{font-size:40px;font-weight:800;color:var(--gold);line-height:1.1}
 #res .g{margin-top:6px;font-size:16px;color:var(--text-2)}#res .g b{color:var(--text)}
 h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px}
-#lista{display:flex;flex-direction:column;gap:5px;overflow:hidden;height:calc(var(--filas,4) * 36px + (var(--filas,4) - 1) * 5px)}
-.f{flex:none;height:36px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:16px;animation:entra .35s ease-out}
+#lista{display:flex;flex-direction:column;gap:4px;overflow:hidden;height:calc(var(--filas,3) * 32px + (var(--filas,3) - 1) * 4px)}
+.f{flex:none;height:32px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;padding:4px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:15px;animation:entra .35s ease-out}
 .f span{font-weight:500;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}
 .f b{font-weight:900;color:var(--gold)}
 .f .o{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);margin-right:8px;color:var(--text-2)}
@@ -51,7 +51,7 @@ h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-t
 .f .q{display:flex;align-items:center;min-width:0}
 .f.gana{border-color:var(--gold)}.f.gana b{color:var(--gold)}
 @keyframes entra{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-#pie{margin-top:14px;text-align:center;font-size:17px;font-weight:500;color:var(--text-2)}
+#pie{margin-top:10px;text-align:center;font-size:15px;font-weight:500;color:var(--text-2)}
 #pie code{font-family:inherit;font-weight:800;color:var(--gold)}
 /* ---------- Ruleta del empate (estilo CSGORoll): tira de casillas que frena bajo la flecha ---------- */
 #rul{position:absolute;left:60px;top:60px;width:980px;padding:22px 0 24px;border-radius:22px;background:radial-gradient(700px 300px at 50% -20%,rgba(255,176,32,.16),transparent 65%),rgba(9,12,19,.96);border:2px solid var(--gold);box-shadow:0 0 50px rgba(255,176,32,.30),0 20px 60px rgba(0,0,0,.6);opacity:0;transform:scale(.96);transition:opacity .4s,transform .4s;overflow:hidden}
@@ -104,7 +104,7 @@ h4{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.6px;text-t
 const P = new URLSearchParams(location.search);
 const KEY = P.get('key') || '', TEST = P.get('test');
 // Cuántos nombres se ven a la vez (?filas=N, de 1 a 6). Los nuevos entran arriba y empujan a los viejos: la tarjeta no crece.
-const FILAS = Math.min(6, Math.max(1, parseInt(P.get('filas') || '4', 10) || 4));
+const FILAS = Math.min(6, Math.max(1, parseInt(P.get('filas') || '3', 10) || 3));
 document.documentElement.style.setProperty('--filas', FILAS);
 if (P.has('fondo')) document.body.classList.add('fondo');
 const $ = id => document.getElementById(id);
