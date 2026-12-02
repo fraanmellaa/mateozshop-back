@@ -11,12 +11,12 @@ import { fmtInt, fmtNum, chatName } from "./format";
  * momentos que avisa el bot de Discord. Módulo puro: solo monta los textos.
  *
  * En Twitch ningún texto lleva enlaces ni la dirección de la web. En Kick, al
- * abrir se añade « · Vincula tu cuenta en mateoz.com».
+ * abrir se añade « · Vincula tu cuenta en https://mateoz.com».
  */
 export type NoticeState = "abierta" | "cerrada" | "resultado" | "anulada";
 export type Notice = { estado: NoticeState; texto: string };
 
-const LINK = " · Vincula tu cuenta en mateoz.com";
+const LINK = " · Vincula tu cuenta en https://mateoz.com";
 const link = (platform: ChatPlatform) => (platform === "kick" ? LINK : "");
 
 const people = (count: number) => (count === 1 ? "1 persona" : `${fmtInt(count)} personas`);

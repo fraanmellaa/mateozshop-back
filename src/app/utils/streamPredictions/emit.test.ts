@@ -70,7 +70,7 @@ describe("avisar de un «¿cuánto paga?»", () => {
     const twitch = chat.find((message) => message.host === "api.twitch.tv")!.text;
     expect(kick).toBe(
       "🎰 ¡PREDICCIÓN ABIERTA! ¿Cuánto paga el bono de Le Fútbol (2€)? Escribe !paga y tu número, por ejemplo !paga 350. " +
-        "Tienes 60 s. Premio: 2.500 pts al que más se acerque. · Vincula tu cuenta en mateoz.com"
+        "Tienes 60 s. Premio: 2.500 pts al que más se acerque. · Vincula tu cuenta en https://mateoz.com"
     );
     expect(twitch).toMatch(/^🎰 ¡PREDICCIÓN ABIERTA!/);
     expect(twitch).not.toContain("mateoz.com");

@@ -100,14 +100,14 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(await say("!puntos")).toEqual({ platform: "kick", text: "@ana tienes 12.350 puntos · 5.000 VIP", sinDirecto: true });
     expect(await say("!top")).toEqual({ platform: "kick", text: "Top del mes: 1. @a 182.400 · 2. @b 151.900", sinDirecto: true });
     const auction = await say("!puja");
-    expect(auction?.text).toMatch(/^Se puja por GTA VI \(PS5\): 7\.200 pts, va ganando @alvaro_23, cierra en 4:0\d · mateoz\.com$/);
+    expect(auction?.text).toMatch(/^Se puja por GTA VI \(PS5\): 7\.200 pts, va ganando @alvaro_23, cierra en 4:0\d · https:\/\/mateoz\.com$/);
     expect(auction?.sinDirecto).toBe(true);
     expect(await say("!prediccion")).toEqual({ platform: "kick", text: "Ahora no hay ninguna predicción abierta", sinDirecto: true });
     expect(state.replies).toHaveLength(5);
   });
 
   it("!puntos sin cuenta vinculada: se le dice que la vincule, también sin directo", async () => {
-    expect(await say("!puntos", someone({ user: null }))).toEqual({ platform: "kick", text: "@ana vincula tu cuenta en mateoz.com", sinDirecto: true });
+    expect(await say("!puntos", someone({ user: null }))).toEqual({ platform: "kick", text: "@ana vincula tu cuenta en https://mateoz.com", sinDirecto: true });
   });
 
   it("en Twitch, las mismas consultas sin la web ni enlaces", async () => {
@@ -168,7 +168,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
 
   it("!bet y !paga piden haber confirmado en la web que es mayor de edad (como la extensión)", async () => {
     const minor = () => someone({ user: { id: 7, is_banned: false, adult: false } });
-    expect(await say("!bet A 500", minor())).toEqual({ platform: "kick", text: "@ana confirma en mateoz.com que eres mayor de edad", sinDirecto: true });
+    expect(await say("!bet A 500", minor())).toEqual({ platform: "kick", text: "@ana confirma en https://mateoz.com que eres mayor de edad", sinDirecto: true });
     expect((await say("!paga 350", someone({ platform: "twitch", user: { id: 7, is_banned: false, adult: false } })))?.text).toBe(
       "@ana confirma en la web que eres mayor de edad"
     );
@@ -183,7 +183,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(await say("!prediccion 350")).toEqual({ platform: "kick", text: "@ana 350€", sinDirecto: true });
     expect([state.bets, state.votes]).toEqual([1, 2]);
     // A quien no tiene la cuenta vinculada se le avisa también sin directo.
-    expect(await say("!paga 100", someone({ user: null }))).toMatchObject({ text: "@ana vincula tu cuenta en mateoz.com", sinDirecto: true });
+    expect(await say("!paga 100", someone({ user: null }))).toMatchObject({ text: "@ana vincula tu cuenta en https://mateoz.com", sinDirecto: true });
   });
 
   it("con varias Classic abiertas, !bet dice a cuál ha ido", async () => {

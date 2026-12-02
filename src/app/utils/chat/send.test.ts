@@ -104,13 +104,13 @@ describe("escribir en el chat con la cuenta del bot", () => {
   });
 
   it("en Twitch nunca sale la web ni un enlace, aunque el texto los traiga", async () => {
-    await enviarChat("twitch", "🎰 ¡PREDICCIÓN ABIERTA! Premio: 2.500 pts. · Vincula tu cuenta en mateoz.com");
+    await enviarChat("twitch", "🎰 ¡PREDICCIÓN ABIERTA! Premio: 2.500 pts. · Vincula tu cuenta en https://mateoz.com");
     await enviarChat("twitch", "Mira https://mateoz.com/puntos y http://otra.web/x ahora");
-    await enviarChat("kick", "Premio: 2.500 pts. · Vincula tu cuenta en mateoz.com");
+    await enviarChat("kick", "Premio: 2.500 pts. · Vincula tu cuenta en https://mateoz.com");
     expect(calls.map((call) => call.body.message ?? call.body.content)).toEqual([
       "🎰 ¡PREDICCIÓN ABIERTA! Premio: 2.500 pts.",
       "Mira y ahora",
-      "Premio: 2.500 pts. · Vincula tu cuenta en mateoz.com",
+      "Premio: 2.500 pts. · Vincula tu cuenta en https://mateoz.com",
     ]);
     expect(twitchSafeText("Se puja por PS5: 100 pts · mateoz.com")).toBe("Se puja por PS5: 100 pts");
   });

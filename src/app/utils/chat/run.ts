@@ -91,7 +91,7 @@ async function reply(context: ChatCommandContext, text: string, options: ReplyOp
 const QUERY = { sinDirecto: true };
 
 /** En Kick se puede poner la web; en Twitch, nunca. */
-const site = (platform: ChatPlatform) => (platform === "kick" ? " · mateoz.com" : "");
+const site = (platform: ChatPlatform) => (platform === "kick" ? " · https://mateoz.com" : "");
 
 // ───────────── textos de !puja, !top y !comandos (puros, para probarlos) ─────────────
 
@@ -317,7 +317,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     // El resto son para usuarios de la tienda: sin vincular, se avisa (sin
     // enlace en Twitch); baneados, silencio.
     if (!context.user) {
-      const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
+      const where = context.platform === "twitch" ? "en la web" : "en https://mateoz.com";
       // Se le dice también sin directo: !bet y !paga valen sin directo.
       await reply(context, `${who} vincula tu cuenta ${where}`, QUERY);
       return;
@@ -338,7 +338,7 @@ export async function runChatCommand(command: ChatCommand, context: ChatCommandC
     if (!memoryRateLimit(`prediction:${userId}`, RATE_RULES.prediction)) return;
     // Como en la extensión: para apostar o votar hay que haber confirmado que es mayor de 18.
     if (context.user.adult === false) {
-      const where = context.platform === "twitch" ? "en la web" : "en mateoz.com";
+      const where = context.platform === "twitch" ? "en la web" : "en https://mateoz.com";
       await reply(context, `${who} confirma ${where} que eres mayor de edad`, answer);
       return;
     }

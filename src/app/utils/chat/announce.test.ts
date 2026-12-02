@@ -67,7 +67,7 @@ describe("«¿cuánto paga el bono?» en el chat", () => {
       estado: "abierta",
       texto:
         "🎰 ¡PREDICCIÓN ABIERTA! ¿Cuánto paga el bono de Le Fútbol (50€)? Escribe !paga y tu número, por ejemplo !paga 350. " +
-        "Tienes 60 s. Premio: 2.500 pts al que más se acerque. · Vincula tu cuenta en mateoz.com",
+        "Tienes 60 s. Premio: 2.500 pts al que más se acerque. · Vincula tu cuenta en https://mateoz.com",
     });
     const twitch = bonusNotice(bonus({}), "twitch", NOW).texto;
     expect(twitch).toContain("Tienes 60 s. Premio: 2.500 pts al que más se acerque.");
@@ -123,7 +123,7 @@ describe("predicción con puntos en el chat", () => {
         "Apuesta con !bet A 500 (o !bet A all).",
     });
     const timed = classicNotice(classic({ lockMode: "timer", locksAt: NOW + 120 }), "kick", NOW).texto;
-    expect(timed).toContain("(o !bet A all). Tienes 2 min. · Vincula tu cuenta en mateoz.com");
+    expect(timed).toContain("(o !bet A all). Tienes 2 min. · Vincula tu cuenta en https://mateoz.com");
   });
 
   it("cerrada: lo que hay en juego (también cuando se le acaba el tiempo)", () => {
@@ -157,7 +157,7 @@ describe("lluvias y comandos", () => {
   it("!puja: la puja que cierra antes; en Kick termina con la web", () => {
     const auction = { name: "GTA VI (PS5)", bid: 7200, bidder: "alvaro_23", minBid: 7500, left: 245 };
     expect(auctionText(auction, "kick")).toBe(
-      "Se puja por GTA VI (PS5): 7.200 pts, va ganando @alvaro_23, cierra en 4:05 · mateoz.com"
+      "Se puja por GTA VI (PS5): 7.200 pts, va ganando @alvaro_23, cierra en 4:05 · https://mateoz.com"
     );
     expect(auctionText(auction, "twitch")).toBe("Se puja por GTA VI (PS5): 7.200 pts, va ganando @alvaro_23, cierra en 4:05");
     expect(auctionText({ ...auction, bidder: null }, "twitch")).toBe(

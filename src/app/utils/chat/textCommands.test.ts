@@ -22,19 +22,19 @@ describe("comandos de texto", () => {
   });
 
   it("Kick: la oferta y el enlace por la web, sin el nombre del casino", () => {
-    expect(textCommandText("barcelona", "kick")).toBe("🎰 30€ sin depósito + bono hasta 200€ → mateoz.com/bonos#casino-barcelona");
-    expect(textCommandText("yocasino", "kick")).toBe("🎰 200€ + 50 tiradas → mateoz.com/bonos#yocasino");
-    expect(textCommandText("bonos", "kick")).toBe("🎰 Las mejores ofertas de casinos con licencia en España, todas en un sitio → mateoz.com/bonos");
-    expect(textCommandText("vip", "kick")).toBe("⭐ Regístrate en un casino desde mateoz.com/bonos, verifícate en mateoz.com/verificate y desbloquea los premios VIP");
-    expect(textCommandText("discord", "kick")).toBe("💬 Entra al Discord para no perderte nada → discord.gg/mateoz");
+    expect(textCommandText("barcelona", "kick")).toBe("🎰 30€ sin depósito + bono hasta 200€ → https://mateoz.com/bonos#casino-barcelona");
+    expect(textCommandText("yocasino", "kick")).toBe("🎰 200€ + 50 tiradas → https://mateoz.com/bonos#yocasino");
+    expect(textCommandText("bonos", "kick")).toBe("🎰 Las mejores ofertas de casinos con licencia en España, todas en un sitio → https://mateoz.com/bonos");
+    expect(textCommandText("vip", "kick")).toBe("⭐ Regístrate en un casino desde https://mateoz.com/bonos, verifícate en https://mateoz.com/verificate y desbloquea los premios VIP");
+    expect(textCommandText("discord", "kick")).toBe("💬 Entra al Discord para no perderte nada → https://discord.gg/mateoz");
     expect(textCommandText("horario", "kick")).toBe("🔴 Directo todos los días a las 15:00");
   });
 
   it("la oferta sale de la tabla de bonos; desactivado, se manda a la lista", () => {
     const offers = { "casino barcelona": "30€ sin depósito + 200%" };
-    expect(textCommandText("barcelona", "kick", { offers })).toBe("🎰 30€ sin depósito + 200% → mateoz.com/bonos#casino-barcelona");
+    expect(textCommandText("barcelona", "kick", { offers })).toBe("🎰 30€ sin depósito + 200% → https://mateoz.com/bonos#casino-barcelona");
     expect(textCommandText("barcelona", "kick", { offers, withName: true })).toBe(
-      "🎰 Casino Barcelona: 30€ sin depósito + 200% → mateoz.com/bonos#casino-barcelona"
+      "🎰 Casino Barcelona: 30€ sin depósito + 200% → https://mateoz.com/bonos#casino-barcelona"
     );
     expect(textCommandText("betway", "kick", { offers })).toBe(textCommandText("bonos", "kick"));
   });

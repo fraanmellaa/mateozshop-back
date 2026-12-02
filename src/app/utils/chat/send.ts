@@ -62,7 +62,7 @@ export function twitchSafeText(text: string, options: { enlacesPropios?: boolean
  * un casino: los casinos van siempre por mateoz.com/bonos.
  */
 const OWN_LINK =
-  /^(?:(?:https?:\/\/)?(?:(?:www|m|vm)\.)?(?:mateoz\.com|instagram\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|tiktok\.com|kick\.com|twitch\.tv|twitch\.amazon\.com|open\.spotify\.com)(?:\/[\w\-/#.@?=&%]*)?|discord\.gg\/mateoz|juegoseguro\.es)$/i;
+  /^(?:(?:https?:\/\/)?(?:(?:www|m|vm)\.)?(?:mateoz\.com|instagram\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|tiktok\.com|kick\.com|twitch\.tv|twitch\.amazon\.com|open\.spotify\.com)(?:\/[\w\-/#.@?=&%]*)?|(?:https?:\/\/)?(?:discord\.gg\/mateoz|juegoseguro\.es))$/i;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

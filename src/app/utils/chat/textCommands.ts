@@ -22,7 +22,8 @@ import type { ChatPlatform } from "./bot";
 /** ¿En Twitch salen los casinos y los enlaces propios, igual que en Kick? */
 export const CASINOS_EN_TWITCH = true;
 
-const SITE = "mateoz.com";
+// Siempre con https:// delante: así el enlace es clicable en Kick y en Twitch.
+const SITE = "https://mateoz.com";
 const BONOS = `${SITE}/bonos`;
 
 type TextCommand = {
@@ -82,11 +83,11 @@ export const TEXT_COMMANDS = {
     kick: `⭐ Regístrate en un casino desde ${BONOS}, verifícate en ${SITE}/verificate y desbloquea los premios VIP`,
     casinos: true,
   },
-  discord: { text: "💬 Entra al Discord para no perderte nada", link: "discord.gg/mateoz" },
+  discord: { text: "💬 Entra al Discord para no perderte nada", link: "https://discord.gg/mateoz" },
   horario: { text: "🔴 Directo todos los días a las 15:00" },
   jr: {
     text: "+18. El juego puede crear adicción. Juega con cabeza y pon tus límites",
-    kick: "+18. El juego puede crear adicción. Juega con cabeza y pon tus límites · juegoseguro.es",
+    kick: "+18. El juego puede crear adicción. Juega con cabeza y pon tus límites · https://juegoseguro.es",
   },
 
   // ───── los que había en StreamElements (Twitch), ahora en los dos chats ─────
