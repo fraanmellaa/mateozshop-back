@@ -5,6 +5,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/chat/timers",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/auctions",
       "schedule": "* * * * *"
     },

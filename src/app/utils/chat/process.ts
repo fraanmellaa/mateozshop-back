@@ -7,6 +7,7 @@ import { updatePlatformUsername } from "@/app/utils/users";
 import { type ChatCommand, isChatCommand, parseChatCommand } from "./commands";
 import type { ChatCommandContext } from "./run";
 import { getAntiFarmSettings, type AntiFarmSettings } from "./settings";
+import { countMessageForTimers } from "./timers";
 
 export type Platform = "kick" | "twitch";
 
@@ -99,6 +100,8 @@ export type ChatOutcome = {
  */
 export async function processChatMessage(message: ChatMessage): Promise<ChatOutcome> {
   const command = parseChatCommand(message.text);
+  // Cualquier mensaje de gente (vinculada o no, comando o no) cuenta para los timers.
+  await countMessageForTimers(message.platform, message.chatterName);
 
   const user = await findLinkedUser(message.platform, message.chatterId);
   const context: ChatCommandContext = {
