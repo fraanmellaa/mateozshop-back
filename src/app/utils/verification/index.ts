@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+
+import { postReviewNotice } from "./chat";
 import { VipUnavailableError } from "@/app/utils/points/vip";
 import { isMissingColumn, isMissingVipSchema } from "@/app/utils/products/currency";
 
@@ -457,12 +459,19 @@ export async function reviewVerification(requestId: number, approve: boolean, ad
   await purgeReviewedProofs(requestId).catch((purgeError) =>
     console.error("[VERIFICATION] No se pudieron borrar las capturas de la solicitud", requestId, purgeError)
   );
-  return data as {
+  const result = data as {
     action: "approved" | "rejected" | "none";
     user_id: number;
     casinos?: number | null;
     status?: VerificationStatus;
   };
+  // Aviso en el chat de soporte, con el motivo si se rechazó (nunca lanza).
+  if (result.action === "approved" || result.action === "rejected") {
+    const { data: rows } = await getSupabaseAdmin().from("verification_requests").select("casino").eq("id", requestId).limit(1);
+    const casino = String((rows?.[0] as { casino?: unknown } | undefined)?.casino ?? "el casino");
+    await postReviewNotice(result.user_id, requestId, casino, result.action === "approved", note);
+  }
+  return result;
 }
 
 /** Retira una verificación ya aprobada (ese casino deja de contar). */

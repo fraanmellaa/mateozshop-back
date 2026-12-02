@@ -18,6 +18,7 @@ import {
   Megaphone,
   Scale,
   BadgeCheck,
+  MessagesSquare,
   Vote,
   ChartColumn,
   Clapperboard,
@@ -56,6 +57,11 @@ const items = [
     title: "Verificaciones",
     url: "/verifications",
     icon: BadgeCheck,
+  },
+  {
+    title: "Soporte capturas",
+    url: "/verifications/soporte",
+    icon: MessagesSquare,
   },
   {
     title: "Productos",
