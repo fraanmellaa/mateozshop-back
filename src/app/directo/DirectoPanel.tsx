@@ -3,7 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Timer, Type, X } from "lucide-react";
+import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Smile, Timer, Type, X } from "lucide-react";
 import { toast } from "sonner";
 
 import type { PlatformTitle, TitleResult } from "@/app/utils/live/title";
@@ -16,6 +16,8 @@ import {
   TITULO_CATEGORIAS,
   TITULO_DIRECTO_MAX,
 } from "@/app/utils/panel/schemas";
+
+import { TITLE_EMOJIS, insertEmoji, suggestTitles } from "./titleIdeas";
 
 /**
  * Panel del directo. Una columna en móvil, dos en ordenador. Pide el estado a
@@ -1041,6 +1043,41 @@ function TitleCard() {
   const [resultados, setResultados] = useState<Record<TitlePlatform, TitleResult> | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const edited = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const emojiBox = useRef<HTMLDivElement>(null);
+  const [emojisOpen, setEmojisOpen] = useState(false);
+  // Sugerencias: se recalculan 300 ms después de dejar de escribir; 🔄 cambia la mezcla.
+  const [seed, setSeed] = useState(() => Date.now() % 100000);
+  const [ideasFor, setIdeasFor] = useState("");
+  const ideas = suggestTitles(ideasFor, seed);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIdeasFor(edited.current ? titulo : ""), 300);
+    return () => clearTimeout(timer);
+  }, [titulo]);
+
+  // El panel de emojis se cierra al hacer clic fuera.
+  useEffect(() => {
+    if (!emojisOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (emojiBox.current && !emojiBox.current.contains(event.target as Node)) setEmojisOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [emojisOpen]);
+
+  const addEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    const next = insertEmoji(titulo, emoji, input?.selectionStart ?? null, input?.selectionEnd ?? null);
+    if (!next) return void toast.error(`No cabe: el título no puede pasar de ${TITULO_DIRECTO_MAX} caracteres`);
+    edited.current = true;
+    setTitulo(next.text);
+    // El cursor se queda justo después del emoji, para meter varios seguidos.
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(next.cursor, next.cursor);
+    });
+  };
 
   const load = useCallback(async () => {
     try {
@@ -1134,18 +1171,48 @@ function TitleCard() {
           <label className={labelClass} htmlFor="titulo-directo">
             Título
           </label>
-          <input
-            id="titulo-directo"
-            className={inputClass}
-            value={titulo}
-            maxLength={TITULO_DIRECTO_MAX + 20}
-            placeholder={info ? "Escribe el título del directo" : "Cargando el título actual…"}
-            onChange={(e) => {
-              edited.current = true;
-              setTitulo(e.target.value);
-            }}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
-          />
+          <div className="relative flex gap-2" ref={emojiBox}>
+            <input
+              id="titulo-directo"
+              ref={inputRef}
+              className={inputClass}
+              value={titulo}
+              maxLength={TITULO_DIRECTO_MAX + 20}
+              placeholder={info ? "Escribe el título del directo" : "Cargando el título actual…"}
+              onChange={(e) => {
+                edited.current = true;
+                setTitulo(e.target.value);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && submit()}
+            />
+            <button
+              type="button"
+              aria-label="Emojis"
+              aria-expanded={emojisOpen}
+              onClick={() => setEmojisOpen((open) => !open)}
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                emojisOpen ? "border-[#ffb020] text-[#ffb020]" : "border-[#243045] bg-[#161d2b] text-[#c3cbda] hover:border-[#3a4a66]"
+              }`}
+            >
+              <Smile size={18} />
+            </button>
+            {emojisOpen && (
+              <div className="absolute right-0 top-12 z-20 grid w-72 grid-cols-8 gap-1 rounded-xl border border-[#243045] bg-[#0b1019] p-2 shadow-xl">
+                {TITLE_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    // mousedown sin perder el foco del campo: así se sabe dónde está el cursor.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => addEmoji(emoji)}
+                    className="flex h-8 items-center justify-center rounded-lg text-lg hover:bg-[#161d2b]"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="mt-1 flex justify-between gap-3 text-xs text-[#8a94a8]">
             <span>
               {info?.twitch.categoria || info?.kick.categoria
@@ -1158,6 +1225,12 @@ function TitleCard() {
               {clean.length}/{TITULO_DIRECTO_MAX}
             </span>
           </div>
+          {info?.kick.nota && (
+            <p className="mt-1 text-xs text-[#8a94a8]">
+              <b className="text-[#53fc18]">Kick:</b> {info.kick.nota}
+              {info.kick.ultimo ? ` · último puesto desde aquí: ${info.kick.ultimo}` : ""}
+            </p>
+          )}
           {differ && (
             <div className="mt-2 grid gap-0.5 text-xs text-[#8a94a8]">
               <span>
@@ -1168,6 +1241,35 @@ function TitleCard() {
               </span>
             </div>
           )}
+        </div>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className={labelClass.replace("mb-1.5 ", "")}>Títulos sugeridos</span>
+            <button
+              type="button"
+              aria-label="Otras sugerencias"
+              onClick={() => setSeed((value) => value + 1)}
+              className="rounded-lg px-2 py-1 text-sm text-[#8a94a8] hover:text-white"
+            >
+              🔄
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ideas.map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                title={idea}
+                onClick={() => {
+                  edited.current = true;
+                  setTitulo(idea);
+                }}
+                className="max-w-full truncate rounded-lg border border-[#3a2f14] bg-[#1a1509] px-3 py-1.5 text-left text-xs text-[#ffd27a] hover:border-[#ffb020] sm:max-w-[20rem]"
+              >
+                {idea}
+              </button>
+            ))}
+          </div>
         </div>
         {recent.length > 0 && (
           <div>
