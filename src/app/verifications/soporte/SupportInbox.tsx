@@ -37,6 +37,13 @@ const STATUS_TEXT: Record<string, string> = { pending: "Pendiente", approved: "A
 const time = (seconds: number) =>
   new Date(seconds * 1000).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+/** Junta mensajes sin repetir ninguno y en orden. */
+export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init, signal: AbortSignal.timeout(10_000) });
   const data = await response.json().catch(() => null);
@@ -71,7 +78,8 @@ export default function SupportInbox() {
     try {
       const data = await api<Thread>(`/api/admin/verification-chat/${userId}?after=${full ? 0 : lastId.current}`);
       if (full) setThread(data);
-      else if (data.messages.length) setThread((prev) => (prev ? { ...prev, messages: [...prev.messages, ...data.messages], status: data.status } : prev));
+      // Sin repetir: una lectura completa y una de «lo nuevo» pueden cruzarse.
+      else if (data.messages.length) setThread((prev) => (prev ? { ...prev, messages: mergeMessages(prev.messages, data.messages), status: data.status } : prev));
       const last = data.messages.at(-1);
       if (last) lastId.current = Math.max(lastId.current, last.id);
       setOffline(false);
@@ -116,7 +124,7 @@ export default function SupportInbox() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mensaje: body }),
       });
-      setThread((prev) => (prev ? { ...prev, messages: [...prev.messages, message] } : prev));
+      setThread((prev) => (prev ? { ...prev, messages: mergeMessages(prev.messages, [message]) } : prev));
       lastId.current = Math.max(lastId.current, message.id);
       setText("");
       void loadInbox();

@@ -27,7 +27,7 @@ describe("chat de verificación · limpieza de mensajes", () => {
 describe("chat de verificación · aviso al resolver una captura", () => {
   it("rechazada, con el motivo y cómo pedir ayuda", () => {
     expect(reviewNoticeText("Betfair", false, " La captura no se lee bien ")).toBe(
-      "❌ Tu verificación en Betfair se ha rechazado. Motivo: La captura no se lee bien Si crees que es un error o tienes dudas, escríbenos aquí."
+      "❌ Tu verificación en Betfair se ha rechazado. Motivo: La captura no se lee bien. Si crees que es un error o tienes dudas, escríbenos aquí."
     );
   });
 

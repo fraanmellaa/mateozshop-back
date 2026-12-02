@@ -125,7 +125,9 @@ export async function sendModChatMessage(userId: number, moderator: string, raw:
 /** Texto del aviso automático al aprobar o rechazar una captura (puro, para probarlo). */
 export function reviewNoticeText(casino: string, approved: boolean, note: string | null): string {
   if (approved) return `✅ Tu verificación en ${casino} está aprobada. ¡Ya tienes acceso a los premios VIP!`;
-  const reason = note?.trim() ? ` Motivo: ${note.trim()}` : "";
+  const clean = note?.trim() ?? "";
+  // El motivo acaba en punto, para que no se junte con la frase siguiente.
+  const reason = clean ? ` Motivo: ${/[.!?…]$/.test(clean) ? clean : `${clean}.`}` : "";
   return `❌ Tu verificación en ${casino} se ha rechazado.${reason} Si crees que es un error o tienes dudas, escríbenos aquí.`;
 }
 
