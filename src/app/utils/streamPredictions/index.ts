@@ -544,6 +544,8 @@ export type StreamOverlayPrediction = {
   /** Los 5 más cerca del resultado. */
   closest: OverlayVote[];
   slot: PredictionSlot | null;
+  /** Apuesta del bono en €, aunque no se haya elegido slot. */
+  bet?: number | null;
   /** Empate a la misma distancia (migración 0061): todos, y quién ganó el sorteo. null sin empate. */
   tied?: Array<OverlayVote & { avatar: string | null; winner: boolean }> | null;
   /** Cuándo se dio el resultado (segundos Unix), con la 0061. */
@@ -578,6 +580,16 @@ export function hideTieWinner(prediction: StreamOverlayPrediction | null): Strea
   return { ...prediction, status: "closed", result: null, winner: null, closest: [], tied: null };
 }
 
+/** Apuesta guardada de una predicción sin slot (la función del overlay solo la da dentro del slot). Nunca lanza. */
+async function betWithoutSlot(id: number): Promise<number | null> {
+  try {
+    const { data } = await getSupabaseAdmin().from("stream_predictions").select("slot_bet").eq("id", id).limit(1);
+    return toNumber(data?.[0]?.slot_bet);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * La predicción de número en marcha o, durante `resultSeconds`, la última
  * resuelta. Con `id`, esa predicción esté como esté (migración 0051). null si
@@ -603,8 +615,10 @@ export async function getStreamOverlayPrediction(resultSeconds = 60, id?: number
     return { name: String(value?.name ?? ""), number: Number(value?.number) || 0, origin: toBetOrigin(value?.origin) };
   };
   const list = (raw: unknown) => (Array.isArray(raw) ? raw : []);
+  const slot = toSlot(row.slot);
   return {
     id: Number(row.id),
+    bet: slot ? slot.bet : await betWithoutSlot(Number(row.id)),
     status: row.status as StreamOverlayPrediction["status"],
     question: String(row.question ?? ""),
     unit: toUnit(row.unit),
@@ -616,7 +630,7 @@ export async function getStreamOverlayPrediction(resultSeconds = 60, id?: number
     result: toNumber(row.result),
     winner: row.winner ? vote(row.winner) : null,
     closest: list(row.closest).map(vote),
-    slot: toSlot(row.slot),
+    slot,
     tied:
       Array.isArray(row.tied) && row.tied.length > 1
         ? row.tied.map((raw) => {

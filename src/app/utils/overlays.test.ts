@@ -109,9 +109,16 @@ describe("bonusOverlay", () => {
       ganador: { nombre: "luciagg", numero: 290 },
       cercanos: [{ nombre: "luciagg", numero: 290 }, { nombre: "moromoro", numero: 280 }],
       slot: { nombre: "Gates of Olympus", proveedor: "Pragmatic Play", imagen: "", apuesta: 2 },
+      apuesta: 2,
       empate: null,
     });
     expect(bonusOverlay(null)).toEqual({ estado: "nada" });
+  });
+
+  it("sin slot, la apuesta sale igual (fuera del slot)", () => {
+    const view = bonusOverlay({ ...bonus, slot: null, bet: 2 } as never);
+    expect(view.slot).toBeNull();
+    expect(view.apuesta).toBe(2);
   });
 
   it("con empate pasa la lista de empatados y quién ganó el sorteo", () => {

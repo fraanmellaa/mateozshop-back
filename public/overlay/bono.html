@@ -149,8 +149,11 @@ function pintar() {
   const est = $('est'); est.className = 'pill ' + d.estado;
   est.textContent = d.estado === 'abierta' ? 'Abierta' : d.estado === 'cerrada' ? 'Cerrada' : 'Resultado';
   const sl = $('slot');
+  const apuesta = d.apuesta || (d.slot && d.slot.apuesta) || 0;
   if (d.slot && d.slot.nombre) { sl.classList.add('ver'); $('snom').textContent = d.slot.nombre; $('simg').src = d.slot.imagen || '';
-    $('sinfo').textContent = [d.slot.proveedor, d.slot.apuesta ? 'Apuesta ' + fmt(d.slot.apuesta) + '€' : ''].filter(Boolean).join(' · '); }
+    $('sinfo').textContent = [d.slot.proveedor, apuesta ? 'Apuesta ' + fmt(apuesta) + '€' : ''].filter(Boolean).join(' · '); }
+  // Sin slot, pero con apuesta: se enseña la apuesta sola, bien grande.
+  else if (apuesta) { sl.classList.add('ver'); $('simg').removeAttribute('src'); $('snom').textContent = 'Apuesta ' + fmt(apuesta) + '€'; $('sinfo').textContent = ''; }
   else sl.classList.remove('ver');
   $('part').textContent = fmt(d.participantes); $('premio').textContent = fmt(d.premio);
   $('media').textContent = d.mediana != null ? num(d.mediana) : '-';

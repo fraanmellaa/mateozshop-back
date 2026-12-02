@@ -96,6 +96,8 @@ export type BonusOverlay = {
   /** Los 5 más cerca, al resolver. */
   cercanos?: Array<{ nombre: string; numero: number }>;
   slot?: OverlaySlot;
+  /** Apuesta del bono en €, haya slot o no. */
+  apuesta?: number | null;
   /** Empate: todos los empatados (para la ruleta) y quién ganó el sorteo. null sin empate. */
   empate?: Array<{ nombre: string; numero: number; origen: BetOrigin; avatar: string | null; gana: boolean }> | null;
 };
@@ -123,6 +125,7 @@ export function bonusOverlay(prediction: StreamOverlayPrediction | null): BonusO
     ganador: prediction.winner ? { nombre: prediction.winner.name, numero: prediction.winner.number } : null,
     cercanos: prediction.closest.map((vote) => ({ nombre: vote.name, numero: vote.number })),
     slot: slotOf(prediction.slot),
+    apuesta: prediction.slot?.bet ?? prediction.bet ?? null,
     empate: prediction.tied
       ? prediction.tied.map((vote) => ({
           nombre: vote.name,

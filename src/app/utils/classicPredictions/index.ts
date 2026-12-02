@@ -744,7 +744,9 @@ export async function setPredictionSlot(
   slotId: number | null,
   slotBet: number | null
 ): Promise<void> {
-  if (slotId === null) return;
-  const { error } = await getSupabaseAdmin().from(table).update({ slot_id: slotId, slot_bet: slotBet }).eq("id", id);
+  // Sin slot también se guarda la apuesta (el overlay del bono la enseña igual).
+  if (slotId === null && slotBet === null) return;
+  const values = slotId === null ? { slot_bet: slotBet } : { slot_id: slotId, slot_bet: slotBet };
+  const { error } = await getSupabaseAdmin().from(table).update(values).eq("id", id);
   if (error) console.error(`[PREDICTIONS] no se pudo guardar el slot de la predicción ${id}:`, error.message);
 }
