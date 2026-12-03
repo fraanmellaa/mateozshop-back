@@ -32,6 +32,9 @@ export async function signExtensionToken(discordId: string) {
     .sign(extensionSecret());
 }
 
+const USER_CACHE_MS = 1000;
+const userCache = new Map<string, { row: Record<string, unknown>; expiresAt: number }>();
+
 export function extensionError(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
 }
@@ -66,20 +69,33 @@ export async function requireExtensionUser(
     return { ok: false, response: extensionError("INVALID_EXTENSION_TOKEN", 401) };
   }
 
-  const { data, error } = await getSupabaseAdmin()
-    .from("users")
-    .select(
-      "id, discord_id, username, image, email, kick_id, kick_username, total_points, used_points, is_banned"
-    )
-    .eq("discord_id", discordId)
-    .limit(1);
+  // Los sondeos (GET: ronda del Crash cada 500 ms, predicciones...) comparten la
+  // lectura del usuario 1 s: con muchos jugadores, la mitad de consultas. Lo que
+  // mueve puntos (POST) siempre lee la base de datos.
+  const cacheable = request.method === "GET";
+  const hit = cacheable ? userCache.get(discordId) : undefined;
+  let row: Record<string, unknown> | undefined;
+  if (hit && Date.now() < hit.expiresAt) {
+    row = hit.row;
+  } else {
+    const { data, error } = await getSupabaseAdmin()
+      .from("users")
+      .select(
+        "id, discord_id, username, image, email, kick_id, kick_username, total_points, used_points, is_banned"
+      )
+      .eq("discord_id", discordId)
+      .limit(1);
 
-  if (error) {
-    console.error("Error loading extension user:", error);
-    return { ok: false, response: extensionError("INTERNAL_SERVER_ERROR", 500) };
+    if (error) {
+      console.error("Error loading extension user:", error);
+      return { ok: false, response: extensionError("INTERNAL_SERVER_ERROR", 500) };
+    }
+    row = data?.[0];
+    if (row) {
+      if (userCache.size > 5000) userCache.clear();
+      userCache.set(discordId, { row, expiresAt: Date.now() + USER_CACHE_MS });
+    } else userCache.delete(discordId);
   }
-
-  const row = data?.[0];
   if (!row) {
     return { ok: false, response: extensionError("USER_NOT_FOUND", 404) };
   }
@@ -90,13 +106,13 @@ export async function requireExtensionUser(
   return {
     ok: true,
     user: {
-      id: row.id,
-      discord_id: row.discord_id,
-      username: row.username,
-      image: row.image,
-      email: row.email,
-      kick_id: row.kick_id ?? null,
-      kick_username: row.kick_username ?? null,
+      id: Number(row.id),
+      discord_id: String(row.discord_id),
+      username: String(row.username ?? ""),
+      image: String(row.image ?? ""),
+      email: String(row.email ?? ""),
+      kick_id: (row.kick_id as string | null) ?? null,
+      kick_username: (row.kick_username as string | null) ?? null,
       total_points: total,
       used_points: used,
       is_banned: Boolean(row.is_banned),
