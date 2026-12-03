@@ -102,6 +102,10 @@ export async function POST(request: NextRequest) {
 
     const event = payload.event;
     if (!event?.chatter_user_id || typeof event.message?.text !== "string") return ok();
+    // Solo el chat del canal configurado (como en Kick): si algún día se suscribe
+    // otro canal con este mismo secreto, su dueño no cuenta como «streamer» aquí.
+    const ownChannel = process.env.TWITCH_BROADCASTER_ID?.trim();
+    if (!ownChannel || String(event.broadcaster_user_id ?? "") !== ownChannel) return ok();
 
     const badges = event.badges ?? [];
     const message: ChatMessage = {

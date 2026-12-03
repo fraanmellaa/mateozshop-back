@@ -52,14 +52,26 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const type = request.headers.get("kick-event-type");
+    // El id del mensaje de chat va DENTRO del cuerpo firmado y es el mismo aunque
+    // Kick lo mande dos veces (p. ej. si otra app se suscribe al mismo canal con
+    // esta URL: cada envío trae otra cabecera). Se desduplica por él; así un
+    // !bet o una !lluvia no cuentan dos veces.
+    let bodyMessageId = "";
+    if (type === "chat.message.sent") {
+      try {
+        const parsed = JSON.parse(rawBody) as { message_id?: unknown };
+        if (typeof parsed?.message_id === "string" && parsed.message_id) bodyMessageId = parsed.message_id.slice(0, 200);
+      } catch {
+        // Cuerpo raro: se desduplica por la cabecera, como siempre.
+      }
+    }
     const { data: fresh, error } = await getSupabaseAdmin().rpc("claim_webhook_event", {
       p_platform: "kick",
-      p_event_id: messageId,
+      p_event_id: bodyMessageId ? `chat:${bodyMessageId}` : messageId,
     });
     if (error) throw error;
     if (fresh !== true) return ok();
-
-    const type = request.headers.get("kick-event-type");
 
     if (type === "livestream.status.updated") {
       after(() => syncLiveState().catch((e) => console.error("Live sync from Kick webhook failed:", e)));
@@ -84,7 +96,7 @@ export async function POST(request: NextRequest) {
 
     const message: ChatMessage = {
       platform: "kick",
-      messageId,
+      messageId: bodyMessageId || messageId,
       chatterId: String(senderId),
       chatterName: event.sender?.username ?? "",
       text: event.content,
