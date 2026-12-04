@@ -13,6 +13,14 @@ const CORS = {
   "Cache-Control": "public, s-maxage=10, stale-while-revalidate=20",
 };
 
+// Escaparate VIP de la web (front: VERIFIED_PRIZES en puntos/components/LockedPrize.tsx).
+const WEB = "https://mateoz.com";
+const VIP_ESCAPARATE = [
+  { nombre: "iPhone 18 Pro", imagen: `${WEB}/img/premios/iphone-18-pro.webp`, abre: null },
+  { nombre: "PlayStation 5", imagen: `${WEB}/img/premios/ps5.webp`, abre: null },
+  { nombre: "Apple Watch", imagen: `${WEB}/img/premios/apple-watch.webp?v=2`, abre: null },
+];
+
 export function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS });
 }
@@ -42,9 +50,12 @@ export async function GET() {
       }));
 
     // Premios VIP del mes (los que hay en la tienda, abiertos o por abrir).
-    const vip = products
+    const vipReales = products
       .filter((p) => p.currency === "vip")
       .map((p) => ({ nombre: p.name, imagen: p.image, abre: p.opens_at }));
+    // Si aún no hay premios VIP creados en el panel, el mismo escaparate que
+    // enseña mateoz.com/verificate, para que el overlay no se quede sin ellos.
+    const vip = vipReales.length > 0 ? vipReales : VIP_ESCAPARATE;
 
     // Sin pujas en marcha (p. ej. al empezar el mes), premios por los que ya se
     // puede pujar: los de más valor primero, para que el overlay no quede vacío.

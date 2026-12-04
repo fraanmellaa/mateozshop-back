@@ -4,10 +4,10 @@ import type { StreamOverlayPrediction } from "@/app/utils/streamPredictions";
 
 /**
  * Segundos que los endpoints de los overlays de apuestas y bono siguen dando
- * la última predicción con resultado. El overlay la enseña 5 s y se funde; el
+ * la última predicción con resultado. El overlay de bono la enseña 15 s y se funde; el
  * margen es para que el sondeo cada 2 s no se la pierda.
  */
-export const OVERLAY_RESULT_SECONDS = 20;
+export const OVERLAY_RESULT_SECONDS = 30;
 
 /**
  * Lo que leen los overlays de OBS (public/overlay/apuestas.html y bono.html) y

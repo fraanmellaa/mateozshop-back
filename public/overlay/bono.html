@@ -112,7 +112,8 @@ const fmt = n => { const [e, d] = (Math.round(n * 100) / 100).toFixed(2).split('
 let datos = null, vistos = new Set();
 const ORIGEN = { kick: 'Kick', twitch: 'Twitch', web: 'Extensión', discord: 'Discord' };
 
-const RESULTADO_MS = 5000;                 // el resultado se ve 5 s y se funde
+const RESULTADO_MS = 5000;                 // «cerrada» se ve 5 s y se funde
+const GANADOR_MS = 15000;                  // el resultado con el ganador se ve 15 s y se funde
 let finClave = null, finDesde = 0;
 // Al cargar la página (p. ej. al abrir OBS) no se enseña una predicción que ya estaba cerrada o con
 // resultado: solo las que se abren o se cierran mientras el overlay está cargado.
@@ -130,8 +131,9 @@ function resultadoVisto(d) {
   // Al cerrarse (esperando resultado) y con el resultado: cada estado se ve 5 s y se funde.
   if (d.estado !== 'resultado' && d.estado !== 'cerrada') { finClave = null; $('p').classList.remove('fin'); return false; }
   const clave = (d.id != null ? String(d.id) : d.titulo) + '|' + d.estado + '|' + (d.ganadora || d.resultado || '');
-  if (clave !== finClave) { finClave = clave; finDesde = Date.now(); $('p').classList.remove('fin'); setTimeout(pintar, RESULTADO_MS + 50); }
-  if (Date.now() - finDesde < RESULTADO_MS) return false;
+  const ms = d.estado === 'resultado' ? GANADOR_MS : RESULTADO_MS;
+  if (clave !== finClave) { finClave = clave; finDesde = Date.now(); $('p').classList.remove('fin'); setTimeout(pintar, ms + 50); }
+  if (Date.now() - finDesde < ms) return false;
   $('p').classList.add('fin');
   return true;
 }
