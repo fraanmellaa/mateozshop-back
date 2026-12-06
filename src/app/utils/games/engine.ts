@@ -1,5 +1,6 @@
 import { assertAdult } from "@/app/utils/accounts/adult";
 import { fairHistory, fairReserve, fairRotate, fairSetClientSeed, fairState } from "@/app/utils/fair";
+import { intBelow } from "@/app/utils/fair/rng";
 import { getGamesSettings } from "@/app/utils/settings";
 import {
   GamesSettings,
@@ -13,10 +14,11 @@ import { crashSettleIfDue } from "./crashRound";
 import { GameError, dbError } from "./errors";
 import { currentMinesRound, hasActiveMinesRound, publicMinesConfig } from "./minesRounds";
 import { playMany } from "./plinko";
+import { POCKETS, ROULETTE_BET_TYPES, RouletteBet, coverage, roulettePayouts, settleBets } from "./roulette";
 import { PLINKO_LEVEL_IDS, PlinkoLevelId } from "./table";
 
 /**
- * Motor único de Crash y Plinko (solo se juega desde la extensión). Sin tope
+ * Motor único de Crash, Plinko y Ruleta (solo se juega desde la extensión). Sin tope
  * diario: los límites son la apuesta mínima y máxima, el multiplicador máximo,
  * el +18, el baneo y el saldo.
  *
@@ -71,11 +73,12 @@ type Settled = { balance: number; round_ids: string[] };
 function settlePlinko(
   userId: number,
   reservation: { server_seed_hash: string; client_seed: string; nonce_start: number },
-  rounds: RoundInput[]
+  rounds: RoundInput[],
+  game: "plinko" | "roulette" = "plinko"
 ) {
   return rpc<Settled>("games_settle", {
     p_user_id: userId,
-    p_game: "plinko",
+    p_game: game,
     // Único por reserva de nonces: reintentar la misma liquidación no cobra dos veces.
     p_request_id: `${userId}:${reservation.server_seed_hash.slice(0, 16)}:${reservation.nonce_start}`,
     p_server_seed_hash: reservation.server_seed_hash,
@@ -113,6 +116,14 @@ export function publicGamesConfig(settings: GamesSettings) {
       levels,
     },
     mines: publicMinesConfig(settings),
+    roulette: {
+      minBet: settings.roulette.minBet,
+      maxBet: settings.roulette.maxBet, // por casilla
+      maxTotal: settings.roulette.maxTotal, // por tirada
+      maxBets: ROULETTE_MAX_BETS,
+      // Lo que paga cada apuesta (apuesta incluida), para la mesa.
+      payouts: roulettePayouts(settings.roulette.rtp),
+    },
   };
 }
 
@@ -192,6 +203,81 @@ export async function playPlinkoRounds(
   };
 }
 
+/** Casillas con fichas como mucho en una tirada (37 plenos + todas las exteriores). */
+export const ROULETTE_MAX_BETS = 60;
+
+function checkRouletteBets(input: unknown, maxPerBet: number): RouletteBet[] {
+  if (!Array.isArray(input) || input.length < 1 || input.length > ROULETTE_MAX_BETS) {
+    throw new GameError("INVALID_BETS", 400, { max: ROULETTE_MAX_BETS });
+  }
+  const seen = new Set<string>();
+  return input.map((raw) => {
+    const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    const type = b.type;
+    const value = b.value === undefined || b.value === null ? 0 : b.value;
+    const amount = b.amount;
+    if (
+      typeof type !== "string" ||
+      !(ROULETTE_BET_TYPES as readonly string[]).includes(type) ||
+      !coverage(type, value) ||
+      typeof amount !== "number" ||
+      !Number.isSafeInteger(amount) ||
+      amount < 1
+    ) {
+      throw new GameError("INVALID_BETS", 400, { max: ROULETTE_MAX_BETS });
+    }
+    // La misma casilla dos veces se junta en el cliente: aquí se rechaza.
+    if (amount > maxPerBet) throw new GameError("BET_OUT_OF_RANGE", 400, { min: 1, max: maxPerBet });
+    const key = `${type}:${value}`;
+    if (seen.has(key)) throw new GameError("INVALID_BETS", 400, { max: ROULETTE_MAX_BETS });
+    seen.add(key);
+    return { type: type as RouletteBet["type"], value: value as number, amount };
+  });
+}
+
+/**
+ * Ruleta: una tirada con todas las fichas puestas. Máximo `maxBet` por casilla;
+ * el total de fichas va de `minBet` a `maxTotal`. Mismo camino que Plinko: reservar nonce → número
+ * con las semillas → liquidar en `games_settle` (una fila, game = 'roulette').
+ */
+export async function playRouletteSpin(userId: number, input: { bets: unknown }) {
+  const settings = await getGamesSettings();
+  const cfg = settings.roulette;
+  const bets = checkRouletteBets(input.bets, cfg.maxBet);
+  const total = bets.reduce((sum, b) => sum + b.amount, 0);
+  checkBet(total, cfg.minBet, cfg.maxTotal);
+
+  await precheck(userId, total);
+
+  const reservation = await fairReserve(userId, 1);
+  const number = intBelow(POCKETS, reservation.server_seed, reservation.client_seed, reservation.nonce_start);
+  const played = settleBets(bets, number, cfg.rtp);
+
+  const settled = await settlePlinko(
+    userId,
+    reservation,
+    [
+      {
+        bet: played.totalBet,
+        payout: played.totalPayout,
+        nonce: reservation.nonce_start,
+        result: { number, bets: played.lines },
+      },
+    ],
+    "roulette"
+  );
+
+  return {
+    number,
+    bets: played.lines,
+    totalBet: played.totalBet,
+    totalPayout: played.totalPayout,
+    points: settled.balance,
+    nonce: reservation.nonce_start,
+    fair: nextFair(reservation, reservation.nonce_start + 1),
+  };
+}
+
 const CLIENT_SEED = /^[A-Za-z0-9_-]{1,64}$/;
 
 function checkClientSeed(seed: unknown): string {
@@ -240,7 +326,7 @@ export async function getRoundHistory(userId: number) {
     .from("game_rounds")
     .select("id, game, bet, payout, nonce, client_seed, server_seed_hash, result, created_at")
     .eq("user_id", userId)
-    .in("game", ["crash", "plinko", "mines"])
+    .in("game", ["crash", "plinko", "mines", "roulette"])
     // Solo rondas liquidadas (las de Crash son las antiguas, de antes de la ronda compartida).
     .in("status", ["won", "lost"])
     .not("nonce", "is", null)

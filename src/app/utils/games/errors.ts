@@ -47,6 +47,8 @@ const DB_CODES: Record<string, number> = {
   INVALID_CELL: 400,
   NOTHING_TO_CASH_OUT: 409,
   CANNOT_CANCEL: 409,
+  // Ruleta
+  INVALID_BETS: 400,
 };
 
 /**

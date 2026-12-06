@@ -125,6 +125,7 @@ export const crashBetBody = z.object({
 });
 export const crashRoundBody = z.object({ roundId: z.unknown() });
 export const plinkoBody = z.object({ bet: z.unknown(), risk: z.unknown(), count: z.unknown().optional() });
+export const rouletteBody = z.object({ bets: z.unknown() });
 export const clientSeedBody = z.object({ client_seed: z.unknown() });
 export const rotateBody = z.object({ client_seed: z.unknown().optional() });
 

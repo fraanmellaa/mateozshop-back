@@ -33,8 +33,13 @@ export async function getPublicGamesRules(): Promise<Record<string, unknown>> {
       rules:
         "Tablero de 25 casillas con el número de minas que elijas (de 1 a 24). La apuesta se cobra al empezar. Cada casilla segura que destapas sube el multiplicador: tras k casillas vale RTP × C(25, k) / C(25 − minas, k), truncado a 2 decimales. Puedes plantarte desde la primera y cobrar tu apuesta por el multiplicador; si destapas una mina, pierdes la apuesta. Al limpiar el tablero o llegar al multiplicador máximo se cobra sola. Una partida sin ninguna casilla destapada se puede cancelar y devuelve la apuesta. Las posiciones de las minas se fijan al empezar con tu semilla de servidor, tu semilla de cliente y el contador, y se enseñan al terminar.",
     },
+    roulette: {
+      ...config.roulette,
+      rules:
+        "Ruleta de un solo cero (números del 0 al 36). Pones fichas en una o varias apuestas (un número, rojo o negro, par o impar, 1-18 o 19-36, docena o columna) y se tira una vez para todas. Hay un máximo de puntos por casilla y un mínimo y un máximo para el total de fichas de la tirada. Cada apuesta que acierta paga su ficha por el multiplicador de la mesa; el 0 solo lo cubre la apuesta a ese número. El número sale de tu semilla de servidor, tu semilla de cliente y el contador.",
+    },
     fairness:
-      "En Plinko, Buscaminas y las cajas, cada tirada usa una semilla de servidor (de la que se publica su hash antes de jugar), una semilla de cliente elegida por el usuario y un contador; la semilla de servidor se revela al cambiarla. Crash es distinto: la ronda es común para todos y no usa ninguna semilla del usuario. Cada ronda tiene su propia semilla de servidor, con el hash publicado antes de apostar y la semilla revelada al explotar, para comprobar que el punto de explosión sale de ella.",
+      "En Plinko, Buscaminas, la ruleta y las cajas, cada tirada usa una semilla de servidor (de la que se publica su hash antes de jugar), una semilla de cliente elegida por el usuario y un contador; la semilla de servidor se revela al cambiarla. Crash es distinto: la ronda es común para todos y no usa ninguna semilla del usuario. Cada ronda tiene su propia semilla de servidor, con el hash publicado antes de apostar y la semilla revelada al explotar, para comprobar que el punto de explosión sale de ella.",
     tournament: {
       level: settings.tournament.level,
       spinsPerEntry: settings.tournament.spinsPerEntry,

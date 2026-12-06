@@ -51,6 +51,29 @@ const minesSchema = z
     path: ["maxMult"],
   });
 
+// Ruleta de un solo cero: cada apuesta paga RTP × 37 / números cubiertos,
+// truncado (ver games/roulette.ts). minBet = mínimo del total de fichas de una
+// tirada; maxBet = máximo por casilla; maxTotal = máximo del total por tirada.
+const rouletteSchema = z
+  .object({
+    rtp,
+    minBet: bet,
+    maxBet: bet,
+    maxTotal: bet,
+  })
+  .refine((v) => v.minBet <= v.maxTotal, {
+    message: "La apuesta mínima por tirada no puede superar la máxima por tirada",
+    path: ["minBet"],
+  })
+  .refine((v) => v.maxBet <= v.maxTotal, {
+    message: "El máximo por casilla no puede superar el máximo por tirada",
+    path: ["maxBet"],
+  })
+  .refine((v) => v.maxTotal * 37 <= MAX_PAYOUT_PER_REQUEST, {
+    message: "La apuesta máxima por tirada es demasiado grande",
+    path: ["maxTotal"],
+  });
+
 const levelSchema = z.object({
   outer: z
     .array(z.number().min(0).max(100_000))
@@ -115,6 +138,7 @@ export const gamesSettingsSchema = z.object({
   crash: crashSchema,
   plinko: plinkoSchema,
   mines: minesSchema,
+  roulette: rouletteSchema,
   tournament: tournamentSchema,
 });
 
@@ -134,6 +158,7 @@ export const DEFAULT_GAMES_SETTINGS: GamesSettings = {
     },
   },
   mines: { rtp: 0.9, maxMult: 1000, minBet: 10, maxBet: 1000 },
+  roulette: { rtp: 0.8, minBet: 10, maxBet: 100, maxTotal: 500 },
   tournament: { level: "medio", spinsPerEntry: 1000, chipsPerSpin: 100 },
 };
 
