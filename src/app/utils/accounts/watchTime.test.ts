@@ -78,7 +78,7 @@ describe("minutos vistos para votar y apostar (multicuentas)", () => {
   it("el rechazo dice cuántos minutos hacen falta", () => {
     expect(voteRefusal(new StreamPredictionError("MIN_WATCH", 403, { minutes: 60 }))).toEqual({
       motivo: "MINUTOS",
-      mensaje: "necesitas haber visto 60 min de directo para participar",
+      mensaje: "necesitas haber visto 60 min de directo en total, sumando todos los directos (una vez cumplidos, ya vale para siempre)",
       status: 403,
     });
   });

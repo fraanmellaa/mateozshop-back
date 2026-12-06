@@ -247,7 +247,8 @@ export default function PageBody({
         <p className="mt-2 text-xs text-muted-foreground">
           El importe se fija al abrir cada predicción: cambiarlo aquí solo afecta a las siguientes.
           Minutos vistos: los que una cuenta tiene que haber visto de directo en total para votar aquí y
-          apostar en las Classic (contra multicuentas; 0 = sin mínimo).
+          apostar en las Classic, sumando todos los directos; no se reinician por día ni por directo y, una vez
+          cumplidos, ya valen para siempre (contra multicuentas; 0 = sin mínimo).
         </p>
       </div>
 

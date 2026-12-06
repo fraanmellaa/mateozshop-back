@@ -34,7 +34,7 @@ export const ADULT_REQUIRED: Refusal = { motivo: "MAYOR_EDAD", mensaje: "confirm
 /** Contra multicuentas: hace falta haber visto un mínimo de directo (ajuste del admin). */
 export function watchTimeRefusal(minutes: unknown): Refusal {
   const n = Number(minutes) > 0 ? Math.round(Number(minutes)) : 15;
-  return { motivo: "MINUTOS", mensaje: `necesitas haber visto ${fmt(n)} min de directo para participar`, status: 403 };
+  return { motivo: "MINUTOS", mensaje: `necesitas haber visto ${fmt(n)} min de directo en total, sumando todos los directos (una vez cumplidos, ya vale para siempre)`, status: 403 };
 }
 
 export const TOO_FAST: Refusal = { motivo: "PAUSA", mensaje: "vas muy rápido, espera unos segundos", status: 429 };
