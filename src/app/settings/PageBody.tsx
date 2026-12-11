@@ -164,8 +164,8 @@ function roulettePreview(form: Record<string, string>) {
   if (!(rtp > 0 && rtp <= MAX_RTP)) return null;
   const p = roulettePayouts(rtp);
   return {
-    text: `Pleno ${p.pleno}x · docena/columna ${p.docena}x · rojo/negro, par/impar, 1-18/19-36 ${p.sencilla}x`,
-    real: Math.max(realRtp(1, rtp), realRtp(12, rtp), realRtp(18, rtp)),
+    text: `Pleno ${p.pleno}x · caballo ${p.caballo}x · calle ${p.calle}x · cuadro ${p.cuadro}x · seisena ${p.seisena}x · docena/columna ${p.docena}x · rojo/negro, par/impar, 1-18/19-36 ${p.sencilla}x`,
+    real: Math.max(...[1, 2, 3, 4, 6, 12, 18].map((n) => realRtp(n, rtp))),
   };
 }
 

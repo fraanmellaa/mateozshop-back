@@ -36,7 +36,7 @@ export async function getPublicGamesRules(): Promise<Record<string, unknown>> {
     roulette: {
       ...config.roulette,
       rules:
-        "Ruleta de un solo cero (números del 0 al 36). Pones fichas en una o varias apuestas (un número, rojo o negro, par o impar, 1-18 o 19-36, docena o columna) y se tira una vez para todas. Hay un máximo de puntos por casilla y un mínimo y un máximo para el total de fichas de la tirada. Cada apuesta que acierta paga su ficha por el multiplicador de la mesa; el 0 solo lo cubre la apuesta a ese número. El número sale de tu semilla de servidor, tu semilla de cliente y el contador.",
+        "Ruleta de un solo cero (números del 0 al 36). Pones fichas en una o varias apuestas (un número, un caballo de dos números, una calle de tres, un cuadro de cuatro, una seisena de seis, rojo o negro, par o impar, 1-18 o 19-36, docena o columna) y se tira una vez para todas. Hay un máximo de puntos por casilla y un mínimo y un máximo para el total de fichas de la tirada. Cada apuesta que acierta paga su ficha por el multiplicador de la mesa; el 0 solo lo cubren el pleno al 0 y los caballos 0-1, 0-2 y 0-3. El número sale de tu semilla de servidor, tu semilla de cliente y el contador.",
     },
     fairness:
       "En Plinko, Buscaminas, la ruleta y las cajas, cada tirada usa una semilla de servidor (de la que se publica su hash antes de jugar), una semilla de cliente elegida por el usuario y un contador; la semilla de servidor se revela al cambiarla. Crash es distinto: la ronda es común para todos y no usa ninguna semilla del usuario. Cada ronda tiene su propia semilla de servidor, con el hash publicado antes de apostar y la semilla revelada al explotar, para comprobar que el punto de explosión sale de ella.",

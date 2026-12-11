@@ -203,8 +203,8 @@ export async function playPlinkoRounds(
   };
 }
 
-/** Casillas con fichas como mucho en una tirada (37 plenos + todas las exteriores). */
-export const ROULETTE_MAX_BETS = 60;
+/** Casillas con fichas como mucho en una tirada (plenos, caballos, calles… y exteriores). */
+export const ROULETTE_MAX_BETS = 150;
 
 function checkRouletteBets(input: unknown, maxPerBet: number): RouletteBet[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > ROULETTE_MAX_BETS) {

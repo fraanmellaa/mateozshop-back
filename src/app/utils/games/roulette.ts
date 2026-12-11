@@ -7,6 +7,13 @@
  * apuestas a la vez. Cada apuesta paga RTP × 37 / (números que cubre), en
  * céntimos y truncado: así ninguna apuesta devuelve más que el RTP. El 0 no lo
  * cubre ninguna apuesta exterior.
+ *
+ * Apuestas interiores de varios números (en `value`):
+ *   · caballo: dos números vecinos en la mesa, `menor * 100 + mayor` (0-1, 0-2,
+ *     0-3, n y n+1 en la misma calle, n y n+3).
+ *   · calle: los 3 números de una columna de la mesa; el primero (1, 4… 34).
+ *   · cuadro: 4 números en esquina; el menor (n, n+1, n+3, n+4; n no múltiplo de 3, hasta 32).
+ *   · seisena: dos calles seguidas; el primero (1, 4… 31).
  */
 
 export const POCKETS = 37;
@@ -16,6 +23,10 @@ const RED = new Set<number>(RED_NUMBERS);
 
 export const ROULETTE_BET_TYPES = [
   "pleno", // un número (value 0–36)
+  "caballo", // dos números vecinos (value menor * 100 + mayor)
+  "calle", // tres números (value 1, 4… 34)
+  "cuadro", // cuatro números (value el menor)
+  "seisena", // seis números (value 1, 4… 31)
   "rojo",
   "negro",
   "par",
@@ -40,6 +51,20 @@ export function coverage(type: string, value: unknown): number[] | null {
   switch (type) {
     case "pleno":
       return v !== null && v >= 0 && v <= 36 ? [v] : null;
+    case "caballo": {
+      if (v === null || v < 1) return null;
+      const a = Math.floor(v / 100);
+      const b = v % 100;
+      if (a > 36 || b > 36 || a >= b) return null;
+      const ok = a === 0 ? b <= 3 : b === a + 3 || (b === a + 1 && a % 3 !== 0);
+      return ok ? [a, b] : null;
+    }
+    case "calle":
+      return v !== null && v >= 1 && v <= 34 && v % 3 === 1 ? [v, v + 1, v + 2] : null;
+    case "cuadro":
+      return v !== null && v >= 1 && v <= 32 && v % 3 !== 0 ? [v, v + 1, v + 3, v + 4] : null;
+    case "seisena":
+      return v !== null && v >= 1 && v <= 31 && v % 3 === 1 ? [v, v + 1, v + 2, v + 3, v + 4, v + 5] : null;
     case "rojo":
       return all.filter((n) => RED.has(n));
     case "negro":
@@ -70,6 +95,10 @@ export function payoutCents(covered: number, rtp: number): number {
 export function roulettePayouts(rtp: number) {
   return {
     pleno: payoutCents(1, rtp) / 100,
+    caballo: payoutCents(2, rtp) / 100,
+    calle: payoutCents(3, rtp) / 100,
+    cuadro: payoutCents(4, rtp) / 100,
+    seisena: payoutCents(6, rtp) / 100,
     docena: payoutCents(12, rtp) / 100,
     columna: payoutCents(12, rtp) / 100,
     sencilla: payoutCents(18, rtp) / 100, // rojo, negro, par, impar, bajo, alto
