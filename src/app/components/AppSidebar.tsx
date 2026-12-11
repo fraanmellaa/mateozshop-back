@@ -22,6 +22,7 @@ import {
   ChartColumn,
   Clapperboard,
   MonitorPlay,
+  KeyRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -69,6 +70,7 @@ const groups: { label: string; items: Item[] }[] = [
     items: [
       { title: "Productos", url: "/products", icon: Archive },
       { title: "Sorteos", url: "/giveaways", icon: Trophy },
+      { title: "Códigos", url: "/codes", icon: KeyRound },
       { title: "Cajas", url: "/loot-boxes", icon: Package },
       { title: "Bonos", url: "/bonuses", icon: Gift },
     ],
