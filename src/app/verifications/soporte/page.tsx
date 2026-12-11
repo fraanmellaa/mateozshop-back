@@ -1,4 +1,6 @@
 import { SiteHeader } from "../../components/Header";
+import { SectionTabs } from "../../components/SectionTabs";
+import { VERIFICATION_TABS } from "../../components/sectionTabsList";
 import { requireAdminPage } from "@/app/utils/auth";
 
 import SupportInbox from "./SupportInbox";
@@ -11,7 +13,8 @@ export default async function VerificationSupportPage() {
   await requireAdminPage();
   return (
     <div className="p-6">
-      <SiteHeader title="Soporte capturas" />
+      <SiteHeader title="Verificaciones" />
+      <SectionTabs tabs={VERIFICATION_TABS} />
       <SupportInbox />
     </div>
   );

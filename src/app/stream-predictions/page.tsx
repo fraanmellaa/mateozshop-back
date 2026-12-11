@@ -1,4 +1,6 @@
 import { SiteHeader } from "../components/Header";
+import { SectionTabs } from "../components/SectionTabs";
+import { PREDICTION_TABS } from "../components/sectionTabsList";
 import { getStreamPredictionSettings, listStreamPredictions } from "../utils/streamPredictions";
 
 import PageBody from "./PageBody";
@@ -13,7 +15,8 @@ export default async function StreamPredictionsPage() {
 
   return (
     <div className="p-6">
-      <SiteHeader title="Predicciones del directo" />
+      <SiteHeader title="Predicciones" />
+      <SectionTabs tabs={PREDICTION_TABS} />
       <PageBody available={list.available} predictions={list.items} settings={settings} />
     </div>
   );

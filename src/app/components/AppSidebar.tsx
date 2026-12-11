@@ -18,14 +18,14 @@ import {
   Megaphone,
   Scale,
   BadgeCheck,
-  MessagesSquare,
   Vote,
   ChartColumn,
   Clapperboard,
-  Dices,
   MonitorPlay,
+  type LucideIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
@@ -33,6 +33,7 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -41,122 +42,77 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-// Menu items.
-const items = [
+type Item = {
+  title: string;
+  url: string;
+  icon: LucideIcon;
+  // Otras rutas que cuentan como esta entrada (pestañas dentro de la misma sección).
+  also?: string[];
+};
+
+// El menú va por bloques, del día a día a lo que casi no se toca. Las secciones
+// hermanas (Verificaciones y su soporte, Predicciones y las Classic) son una
+// sola entrada con pestañas dentro (ver SectionTabs).
+const groups: { label: string; items: Item[] }[] = [
   {
-    title: "Inicio",
-    url: "/",
-    icon: Home,
+    label: "Día a día",
+    items: [
+      { title: "Inicio", url: "/", icon: Home },
+      { title: "Directo", url: "/directo", icon: MonitorPlay },
+      { title: "Verificaciones", url: "/verifications", icon: BadgeCheck },
+      { title: "Pedidos", url: "/orders", icon: ShoppingCart },
+      { title: "Usuarios", url: "/users", icon: User2 },
+    ],
   },
   {
-    title: "Usuarios",
-    url: "/users",
-    icon: User2,
+    label: "Tienda",
+    items: [
+      { title: "Productos", url: "/products", icon: Archive },
+      { title: "Sorteos", url: "/giveaways", icon: Trophy },
+      { title: "Cajas", url: "/loot-boxes", icon: Package },
+      { title: "Bonos", url: "/bonuses", icon: Gift },
+    ],
   },
   {
-    title: "Verificaciones",
-    url: "/verifications",
-    icon: BadgeCheck,
+    label: "Juegos del directo",
+    items: [
+      { title: "Predicciones", url: "/stream-predictions", icon: Vote, also: ["/classic-predictions"] },
+      { title: "Torneos", url: "/tournaments", icon: Swords },
+      { title: "Slots", url: "/slots", icon: Clapperboard },
+      { title: "Pronósticos", url: "/predictions", icon: Newspaper },
+      { title: "TikTok", url: "/tiktok-leaderboards", icon: Medal },
+    ],
   },
   {
-    title: "Soporte capturas",
-    url: "/verifications/soporte",
-    icon: MessagesSquare,
+    label: "Puntos y números",
+    items: [
+      { title: "Economía", url: "/economy", icon: Coins },
+      { title: "Números", url: "/stats", icon: ChartColumn },
+    ],
   },
   {
-    title: "Productos",
-    url: "/products",
-    icon: Archive,
-  },
-  {
-    title: "Pedidos",
-    url: "/orders",
-    icon: ShoppingCart,
-  },
-  {
-    title: "Sorteos",
-    url: "/giveaways",
-    icon: Trophy,
-  },
-  {
-    title: "Cajas",
-    url: "/loot-boxes",
-    icon: Package,
-  },
-  {
-    title: "Bonos",
-    url: "/bonuses",
-    icon: Gift,
-  },
-  {
-    title: "TikTok Leaderboards",
-    url: "/tiktok-leaderboards",
-    icon: Medal,
-  },
-  {
-    title: "Economía",
-    url: "/economy",
-    icon: Coins,
-  },
-  {
-    title: "Números",
-    url: "/stats",
-    icon: ChartColumn,
-  },
-  {
-    title: "Torneos",
-    url: "/tournaments",
-    icon: Swords,
-  },
-  {
-    title: "Directo",
-    url: "/directo",
-    icon: MonitorPlay,
-  },
-  {
-    title: "Predicciones",
-    url: "/stream-predictions",
-    icon: Vote,
-  },
-  {
-    title: "Predicciones (Classic)",
-    url: "/classic-predictions",
-    icon: Dices,
-  },
-  {
-    title: "Slots",
-    url: "/slots",
-    icon: Clapperboard,
-  },
-  {
-    title: "Pronósticos",
-    url: "/predictions",
-    icon: Newspaper,
-  },
-  {
-    title: "Novedades",
-    url: "/news",
-    icon: Megaphone,
-  },
-  {
-    title: "Textos legales",
-    url: "/legal",
-    icon: Scale,
-  },
-  {
-    title: "Conexiones",
-    url: "/connections",
-    icon: Radio,
-  },
-  {
-    title: "Ajustes",
-    url: "/settings",
-    icon: Settings,
+    label: "Web y ajustes",
+    items: [
+      { title: "Novedades", url: "/news", icon: Megaphone },
+      { title: "Textos legales", url: "/legal", icon: Scale },
+      { title: "Conexiones", url: "/connections", icon: Radio },
+      { title: "Ajustes", url: "/settings", icon: Settings },
+    ],
   },
 ];
 
+function matches(pathname: string, url: string) {
+  if (url === "/") return pathname === "/";
+  return pathname === url || pathname.startsWith(url + "/");
+}
+
+function isActive(pathname: string, item: Item) {
+  return [item.url, ...(item.also ?? [])].some((url) => matches(pathname, url));
+}
+
 export function AppSidebar() {
   const router = useRouter();
+  const pathname = usePathname() ?? "/";
 
   const handleLogout = async () => {
     try {
@@ -165,7 +121,7 @@ export function AppSidebar() {
       });
 
       if (response.ok) {
-        toast.success("Sesión cerrada exitosamente");
+        toast.success("Sesión cerrada");
         router.push("/login");
         router.refresh();
       } else {
@@ -186,32 +142,35 @@ export function AppSidebar() {
               asChild
               className="data-[slot=sidebar-menu-button]:!p-1.5"
             >
-              <a href="#">
+              <Link href="/">
                 <span className="text-base font-semibold">
                   MateoZShop Admin
                 </span>
-              </a>
+              </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu className="mt-5">
-              {items.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <a href={item.url}>
-                      <item.icon />
-                      <span>{item.title}</span>
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {groups.map((group) => (
+          <SidebarGroup key={group.label} className="py-1">
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton asChild isActive={isActive(pathname, item)}>
+                      <Link href={item.url}>
+                        <item.icon />
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
@@ -222,7 +181,7 @@ export function AppSidebar() {
               className="w-full justify-start text-muted-foreground hover:text-foreground"
             >
               <LogOut className="h-4 w-4 mr-2" />
-              Cerrar Sesión
+              Cerrar sesión
             </Button>
           </SidebarMenuItem>
         </SidebarMenu>

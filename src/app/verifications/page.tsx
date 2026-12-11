@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { SectionTabs } from "../components/SectionTabs";
+import { VERIFICATION_TABS } from "../components/sectionTabsList";
 
 import { SiteHeader } from "../components/Header";
 import { VipUnavailableError } from "../utils/points/vip";
@@ -43,6 +45,7 @@ export default async function VerificationsPage() {
   return (
     <div className="p-6">
       <SiteHeader title="Verificaciones" />
+      <SectionTabs tabs={VERIFICATION_TABS} />
       <Suspense fallback={<div>Cargando solicitudes...</div>}>
         <PageBody requests={requests} unavailable={unavailable} funnel={funnel} minDeposits={minDeposits} />
       </Suspense>

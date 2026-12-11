@@ -1,4 +1,6 @@
 import { SiteHeader } from "../components/Header";
+import { SectionTabs } from "../components/SectionTabs";
+import { PREDICTION_TABS } from "../components/sectionTabsList";
 import { listClassicPredictionsForAdmin } from "../utils/classicPredictions";
 import { requireAdminPage } from "../utils/auth";
 
@@ -16,7 +18,8 @@ export default async function ClassicPredictionsPage() {
 
   return (
     <div className="p-6">
-      <SiteHeader title="Predicciones (Classic)" />
+      <SiteHeader title="Predicciones" />
+      <SectionTabs tabs={PREDICTION_TABS} />
       <PageBody initial={initial} />
     </div>
   );
