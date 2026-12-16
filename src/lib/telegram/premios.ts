@@ -3,7 +3,7 @@ import { derivedSecret } from "@/lib/env";
 /**
  * Bot de Telegram que avisa de los premios canjeados (para entregarlos desde el
  * panel) y de las verificaciones nuevas. Sin TELEGRAM_PREMIOS_TOKEN o
- * TELEGRAM_PREMIOS_CHAT_ID no envía nada.
+ * TELEGRAM_PREMIOS_CHAT_ID (uno o varios, separados por comas) no envía nada.
  */
 
 export type PedidoAviso = {
@@ -142,28 +142,28 @@ export async function asegurarWebhookPremios(): Promise<{ registrado: boolean; e
   }
 }
 
-/**
- * Envía un mensaje (HTML ya escapado) al chat de premios o al indicado.
- * Devuelve true solo si Telegram lo aceptó.
- */
-export async function enviarTelegramPremios(texto: string, chatId?: string | number): Promise<boolean> {
-  const token = process.env.TELEGRAM_PREMIOS_TOKEN;
-  const destino = chatId ?? process.env.TELEGRAM_PREMIOS_CHAT_ID;
-  if (!token || !destino) return false;
+/** Chats que reciben los avisos: TELEGRAM_PREMIOS_CHAT_ID, separados por comas. */
+export function chatsPremios(): string[] {
+  return (process.env.TELEGRAM_PREMIOS_CHAT_ID ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
 
+async function enviarA(token: string, chatId: string | number, texto: string): Promise<boolean> {
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: destino,
+        chat_id: chatId,
         text: texto,
         parse_mode: "HTML",
         disable_web_page_preview: true,
       }),
     });
     if (!res.ok) {
-      console.error(`Telegram premios: sendMessage ${res.status}`);
+      console.error(`Telegram premios: sendMessage ${res.status} (chat ${chatId})`);
       return false;
     }
     return true;
@@ -171,4 +171,17 @@ export async function enviarTelegramPremios(texto: string, chatId?: string | num
     console.error("Telegram premios: error enviando", error);
     return false;
   }
+}
+
+/**
+ * Envía un mensaje (HTML ya escapado) al chat indicado o, sin él, a todos los
+ * de TELEGRAM_PREMIOS_CHAT_ID. Devuelve true si llegó al menos a uno.
+ */
+export async function enviarTelegramPremios(texto: string, chatId?: string | number): Promise<boolean> {
+  const token = process.env.TELEGRAM_PREMIOS_TOKEN;
+  const destinos = chatId !== undefined ? [chatId] : chatsPremios();
+  if (!token || destinos.length === 0) return false;
+
+  const resultados = await Promise.all(destinos.map((id) => enviarA(token, id, texto)));
+  return resultados.some(Boolean);
 }

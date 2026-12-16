@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { escaparHtml, mensajePremio, mensajeVerificacion, PERFIL_BOT } from "./premios";
+import { chatsPremios, enviarTelegramPremios, escaparHtml, mensajePremio, mensajeVerificacion, PERFIL_BOT } from "./premios";
 
 describe("mensajePremio", () => {
   it("formatea un premio normal", () => {
@@ -46,5 +46,30 @@ describe("PERFIL_BOT", () => {
     expect(PERFIL_BOT.shortDescription.length).toBeLessThanOrEqual(120);
     expect(PERFIL_BOT.description.length).toBeLessThanOrEqual(512);
     for (const c of PERFIL_BOT.commands) expect(c.command).toMatch(/^[a-z0-9_]{1,32}$/);
+  });
+});
+
+describe("varios chats", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("lee la lista separada por comas", () => {
+    vi.stubEnv("TELEGRAM_PREMIOS_CHAT_ID", " 1, 2 ,,3 ");
+    expect(chatsPremios()).toEqual(["1", "2", "3"]);
+  });
+
+  it("envía a todos y vale con que llegue a uno", async () => {
+    vi.stubEnv("TELEGRAM_PREMIOS_TOKEN", "t");
+    vi.stubEnv("TELEGRAM_PREMIOS_CHAT_ID", "1,2");
+    const fetchMock = vi.fn(async (_url: string, init: { body: string }) => ({
+      ok: JSON.parse(init.body).chat_id === "2",
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await enviarTelegramPremios("hola")).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

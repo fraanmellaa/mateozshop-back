@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { safeEqual } from "@/lib/env";
-import { enviarTelegramPremios, secretoWebhookPremios } from "@/lib/telegram/premios";
+import { chatsPremios, enviarTelegramPremios, escaparHtml, secretoWebhookPremios } from "@/lib/telegram/premios";
 import { textoPendientes } from "@/app/utils/orders/telegram";
 import { textoVerificacionesPendientes } from "@/app/utils/verification/telegram";
 
@@ -17,7 +17,7 @@ const AYUDA = [
 
 /**
  * Webhook del bot de premios. Solo acepta el secret_token de setWebhook y solo
- * mensajes privados del chat TELEGRAM_PREMIOS_CHAT_ID. Lo ignorado devuelve 200
+ * mensajes privados de los chats de TELEGRAM_PREMIOS_CHAT_ID. Lo ignorado devuelve 200
  * para que Telegram no reintente.
  */
 export async function POST(request: NextRequest) {
@@ -31,7 +31,10 @@ export async function POST(request: NextRequest) {
   }
 
   const update = (await request.json().catch(() => null)) as {
-    message?: { text?: unknown; chat?: { id?: unknown; type?: unknown } };
+    message?: {
+      text?: unknown;
+      chat?: { id?: unknown; type?: unknown; first_name?: unknown; last_name?: unknown; username?: unknown };
+    };
   } | null;
   const message = update?.message;
   if (!message || message.chat?.type !== "private") return ok();
@@ -39,13 +42,24 @@ export async function POST(request: NextRequest) {
   const chatId = String(message.chat?.id ?? "");
   if (!chatId) return ok();
 
-  const configurado = process.env.TELEGRAM_PREMIOS_CHAT_ID?.trim();
-  if (!configurado) {
+  const autorizados = chatsPremios();
+  if (autorizados.length === 0) {
     // Aún sin configurar: solo dice el chat id para ponerlo en TELEGRAM_PREMIOS_CHAT_ID.
     await enviarTelegramPremios(`Tu chat id es ${chatId}`, chatId);
     return ok();
   }
-  if (chatId !== configurado) return ok();
+  if (!autorizados.includes(chatId)) {
+    // A un desconocido no se le contesta; a los de la lista se les dice quién es
+    // y su chat id, por si hay que añadirlo.
+    const chat = message.chat ?? {};
+    const nombre = [chat.first_name, chat.last_name].filter((v) => typeof v === "string").join(" ");
+    const usuario = typeof chat.username === "string" ? ` (@${chat.username})` : "";
+    console.log(`Telegram premios: mensaje de un chat no autorizado ${chatId} ${nombre}${usuario}`);
+    await enviarTelegramPremios(
+      `👋 ${escaparHtml(nombre || "Alguien")}${escaparHtml(usuario)} ha escrito al bot.\nChat id: <code>${chatId}</code>\nPara que reciba los avisos, añádelo a TELEGRAM_PREMIOS_CHAT_ID separado por una coma.`
+    );
+    return ok();
+  }
 
   const text = typeof message.text === "string" ? message.text.trim() : "";
   // "/pendientes@NombreBot" también vale.
