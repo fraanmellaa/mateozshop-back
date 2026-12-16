@@ -9,6 +9,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/telegram/premios",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/auctions",
       "schedule": "* * * * *"
     },
