@@ -1,3 +1,5 @@
+import { derivedSecret } from "@/lib/env";
+
 /**
  * Bot de Telegram que avisa de los premios canjeados para entregarlos desde el
  * panel. Sin TELEGRAM_PREMIOS_TOKEN o TELEGRAM_PREMIOS_CHAT_ID no envía nada.
@@ -33,6 +35,48 @@ export function mensajePremio(pedido: PedidoAviso, panel = panelUrl()): string {
   if (pedido.needsReview) lineas.push("⚠️ Pendiente de revisión");
   lineas.push(`${panel}/orders/${pedido.id}`);
   return lineas.join("\n");
+}
+
+/**
+ * Secreto que Telegram manda en la cabecera del webhook. TELEGRAM_PREMIOS_SECRET
+ * si está puesto; si no, uno derivado de JWT_SECRET (así no hay que configurarlo).
+ */
+export function secretoWebhookPremios(): string | null {
+  if (process.env.TELEGRAM_PREMIOS_SECRET) return process.env.TELEGRAM_PREMIOS_SECRET;
+  try {
+    return derivedSecret("telegram-premios-webhook");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Registra el webhook del bot en Telegram si aún no apunta a este panel. Lo
+ * llama el cron cada minuto: si Telegram falla, se reintenta solo.
+ */
+export async function asegurarWebhookPremios(): Promise<{ registrado: boolean; error?: string }> {
+  const token = process.env.TELEGRAM_PREMIOS_TOKEN;
+  const secreto = secretoWebhookPremios();
+  if (!token || !secreto) return { registrado: false, error: "SIN_CONFIGURAR" };
+
+  const url = `${panelUrl()}/api/webhooks/telegram-premios`;
+  const api = `https://api.telegram.org/bot${token}`;
+  try {
+    const info = await fetch(`${api}/getWebhookInfo`).then((r) => r.json());
+    // Si ya apunta aquí y no da 401 (secreto distinto), no hay nada que hacer.
+    const errorPrevio = String(info?.result?.last_error_message ?? "");
+    if (info?.result?.url === url && !/401|unauthorized/i.test(errorPrevio)) return { registrado: true };
+
+    const res = await fetch(`${api}/setWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, secret_token: secreto, allowed_updates: ["message"] }),
+    }).then((r) => r.json());
+    if (res?.ok) return { registrado: true };
+    return { registrado: false, error: String(res?.description ?? "setWebhook falló") };
+  } catch (error) {
+    return { registrado: false, error: String(error) };
+  }
 }
 
 /**

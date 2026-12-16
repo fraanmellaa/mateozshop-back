@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { safeEqual } from "@/lib/env";
-import { enviarTelegramPremios } from "@/lib/telegram/premios";
+import { enviarTelegramPremios, secretoWebhookPremios } from "@/lib/telegram/premios";
 import { textoPendientes } from "@/app/utils/orders/telegram";
 
 const ok = () => NextResponse.json({ ok: true });
@@ -20,9 +20,9 @@ const AYUDA = [
  * para que Telegram no reintente.
  */
 export async function POST(request: NextRequest) {
-  const secret = process.env.TELEGRAM_PREMIOS_SECRET;
-  if (!secret) {
-    console.error("TELEGRAM_PREMIOS_SECRET not configured: webhook refused");
+  const secret = secretoWebhookPremios();
+  if (!secret || !process.env.TELEGRAM_PREMIOS_TOKEN) {
+    console.error("TELEGRAM_PREMIOS_TOKEN / secret not configured: webhook refused");
     return NextResponse.json({ success: false, error: "WEBHOOK_NOT_CONFIGURED" }, { status: 500 });
   }
   if (!safeEqual(request.headers.get("x-telegram-bot-api-secret-token"), secret)) {
