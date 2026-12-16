@@ -3,14 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { safeEqual } from "@/lib/env";
 import { enviarTelegramPremios, secretoWebhookPremios } from "@/lib/telegram/premios";
 import { textoPendientes } from "@/app/utils/orders/telegram";
+import { textoVerificacionesPendientes } from "@/app/utils/verification/telegram";
 
 const ok = () => NextResponse.json({ ok: true });
 
 const AYUDA = [
-  "🎁 Bot de premios",
-  "Te aviso cada vez que alguien canjea o gana un premio.",
+  "🔔 <b>MateoZ Shop · Avisos</b>",
+  "Te aviso al momento de cada premio canjeado y de cada verificación nueva.",
   "",
-  "/pendientes — premios por entregar",
+  "/pendientes — premios por entregar y verificaciones por revisar",
   "/ayuda — este mensaje",
 ].join("\n");
 
@@ -52,7 +53,8 @@ export async function POST(request: NextRequest) {
 
   try {
     if (comando === "/pendientes") {
-      await enviarTelegramPremios(await textoPendientes(), chatId);
+      const [premios, verificaciones] = await Promise.all([textoPendientes(), textoVerificacionesPendientes()]);
+      await enviarTelegramPremios(`${premios}\n\n${verificaciones}`, chatId);
     } else if (comando === "/start" || comando === "/ayuda" || comando === "/help") {
       await enviarTelegramPremios(AYUDA, chatId);
     }

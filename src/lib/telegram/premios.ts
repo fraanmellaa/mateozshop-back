@@ -1,8 +1,9 @@
 import { derivedSecret } from "@/lib/env";
 
 /**
- * Bot de Telegram que avisa de los premios canjeados para entregarlos desde el
- * panel. Sin TELEGRAM_PREMIOS_TOKEN o TELEGRAM_PREMIOS_CHAT_ID no envía nada.
+ * Bot de Telegram que avisa de los premios canjeados (para entregarlos desde el
+ * panel) y de las verificaciones nuevas. Sin TELEGRAM_PREMIOS_TOKEN o
+ * TELEGRAM_PREMIOS_CHAT_ID no envía nada.
  */
 
 export type PedidoAviso = {
@@ -35,6 +36,68 @@ export function mensajePremio(pedido: PedidoAviso, panel = panelUrl()): string {
   if (pedido.needsReview) lineas.push("⚠️ Pendiente de revisión");
   lineas.push(`${panel}/orders/${pedido.id}`);
   return lineas.join("\n");
+}
+
+export type VerificacionAviso = {
+  id: number;
+  usuario: string;
+  casino: string;
+  usuarioCasino: string;
+};
+
+/** Mensaje de una verificación nueva, escapado para parse_mode HTML. */
+export function mensajeVerificacion(v: VerificacionAviso, panel = panelUrl()): string {
+  return [
+    `🛡️ <b>Verificación nueva #${v.id}</b>`,
+    `👤 ${escaparHtml(v.usuario || "(sin usuario)")}`,
+    `🎰 ${escaparHtml(v.casino || "(sin casino)")} · ${escaparHtml(v.usuarioCasino || "-")}`,
+    `${panel}/verifications`,
+  ].join("\n");
+}
+
+/** Perfil del bot: se aplica solo desde el cron cuando cambia. */
+export const PERFIL_BOT = {
+  name: "MateoZ Shop · Avisos",
+  shortDescription: "Avisos privados de la MateoZ Shop: premios y verificaciones.",
+  description:
+    "Bot privado de MateoZ Shop. Avisa al momento de cada premio canjeado y de cada verificación nueva para revisarla en el panel. Solo responde a MateoZ.",
+  commands: [
+    { command: "pendientes", description: "Premios por entregar y verificaciones por revisar" },
+    { command: "ayuda", description: "Ver comandos" },
+  ],
+};
+
+/**
+ * Pone nombre, descripciones y comandos del bot si no coinciden con PERFIL_BOT.
+ * Solo pregunta la descripción corta: si ya está, el resto también.
+ */
+export async function asegurarPerfilBot(): Promise<boolean> {
+  const token = process.env.TELEGRAM_PREMIOS_TOKEN;
+  if (!token) return false;
+  const api = `https://api.telegram.org/bot${token}`;
+  const post = (metodo: string, body: unknown) =>
+    fetch(`${api}/${metodo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+
+  try {
+    const actual = await post("getMyShortDescription", {});
+    if (actual?.result?.short_description === PERFIL_BOT.shortDescription) return true;
+
+    const resultados = await Promise.all([
+      post("setMyName", { name: PERFIL_BOT.name }),
+      post("setMyDescription", { description: PERFIL_BOT.description }),
+      post("setMyCommands", { commands: PERFIL_BOT.commands }),
+    ]);
+    // La corta al final: marca que lo demás ya está puesto.
+    if (!resultados.every((r) => r?.ok)) return false;
+    const corta = await post("setMyShortDescription", { short_description: PERFIL_BOT.shortDescription });
+    return Boolean(corta?.ok);
+  } catch {
+    return false;
+  }
 }
 
 /**

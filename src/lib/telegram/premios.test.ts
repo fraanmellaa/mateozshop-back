@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { escaparHtml, mensajePremio } from "./premios";
+import { escaparHtml, mensajePremio, mensajeVerificacion, PERFIL_BOT } from "./premios";
 
 describe("mensajePremio", () => {
   it("formatea un premio normal", () => {
@@ -29,5 +29,22 @@ describe("mensajePremio", () => {
 describe("escaparHtml", () => {
   it("escapa & < >", () => {
     expect(escaparHtml("a & <b>")).toBe("a &amp; &lt;b&gt;");
+  });
+});
+
+describe("mensajeVerificacion", () => {
+  it("formatea una verificación nueva y escapa el HTML", () => {
+    expect(
+      mensajeVerificacion({ id: 9, usuario: "ana<", casino: "Bet & Co", usuarioCasino: "ana99" }, "https://panel.example")
+    ).toBe("🛡️ <b>Verificación nueva #9</b>\n👤 ana&lt;\n🎰 Bet &amp; Co · ana99\nhttps://panel.example/verifications");
+  });
+});
+
+describe("PERFIL_BOT", () => {
+  it("respeta los límites de Telegram", () => {
+    expect(PERFIL_BOT.name.length).toBeLessThanOrEqual(64);
+    expect(PERFIL_BOT.shortDescription.length).toBeLessThanOrEqual(120);
+    expect(PERFIL_BOT.description.length).toBeLessThanOrEqual(512);
+    for (const c of PERFIL_BOT.commands) expect(c.command).toMatch(/^[a-z0-9_]{1,32}$/);
   });
 });
