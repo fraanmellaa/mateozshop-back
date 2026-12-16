@@ -318,10 +318,15 @@ export async function getCurrentStreamPrediction(
 export async function createStreamPrediction(
   input: CreateStreamPredictionInput,
   admin: string,
-  options: { allowOffline?: boolean; winnerPoints?: number } = {}
+  options: { allowOffline?: boolean; winnerPoints?: number; capToDefault?: boolean } = {}
 ): Promise<{ id: number }> {
   const settings = await getStreamPredictionSettings();
   if (settings.maxPerStream < 1) throw new StreamPredictionError("DISABLED", 409);
+  // Un mod abre la predicción y también pone el resultado: no puede subir el
+  // premio por encima del de los ajustes (si no, con una cuenta suya votando
+  // podría llevarse 50.000 puntos). Solo el admin elige premios mayores.
+  const requested = options.winnerPoints ?? settings.winnerPoints;
+  const winnerPoints = options.capToDefault ? Math.min(requested, settings.winnerPoints) : requested;
 
   const create = (allowOffline: boolean) =>
     rpc<{ ok: boolean; id?: number; reason?: string }>("stream_prediction_create", {
@@ -329,7 +334,7 @@ export async function createStreamPrediction(
       p_kind: input.kind,
       p_options: input.kind === "options" ? (input.options ?? []) : null,
       // El premio de esta predicción (panel del directo) o, si no, el de los ajustes.
-      p_winner_points: options.winnerPoints ?? settings.winnerPoints,
+      p_winner_points: winnerPoints,
       p_max_per_stream: settings.maxPerStream,
       p_admin: admin,
       // Solo se manda cuando hace falta: así lo demás sigue funcionando aunque

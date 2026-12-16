@@ -119,7 +119,7 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
       (await say("!prediccion", twitch()))?.text,
       (await say("!puntos", twitch()))?.text,
       (await say("!puntos", someone({ platform: "twitch", user: null })))?.text,
-      (await say("!lluvia 20", someone({ platform: "twitch", authorized: true })))?.text,
+      (await say("!lluvia 20", someone({ platform: "twitch", authorized: true, streamer: true })))?.text,
     ];
     expect(texts).toHaveLength(7);
     for (const text of texts) expect(text, text).not.toMatch(/mateoz\.com|https?:|www\./i);
@@ -131,24 +131,18 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
     expect(state.replies.every((reply) => reply.sinDirecto)).toBe(true);
   });
 
-  it("!lluvia sin directo: «Las lluvias solo funcionan en directo», y no reparte nada", async () => {
-    expect(await say("!lluvia 20", someone({ authorized: true }))).toEqual({
-      platform: "kick",
-      text: "Las lluvias solo funcionan en directo",
-      sinDirecto: true,
-    });
-    expect(state.rains).toEqual([]);
+  it("!lluvia de un mod se ignora: las lluvias solo las lanza el streamer", async () => {
+    await say("!lluvia 20", someone({ authorized: true }));
+    expect(state.grants).toEqual([]);
+    expect(state.replies).toEqual([]);
   });
 
-  it("!lluvia de un mod no se salta el directo; la del streamer sí, y sin directo no se anuncia", async () => {
-    await say("!lluvia 20", someone({ authorized: true }));
-    expect(state.grants.at(-1)).toMatchObject({ allowOffline: false });
-
+  it("!lluvia del streamer vale sin directo (allowOffline) y sin directo no se anuncia", async () => {
     state.rainResult = { ok: true, points: 20, recipients: 0, left: 2000, kind: "lluvia", live: false };
     await say("!lluvia 20", someone({ authorized: true, streamer: true }));
     expect(state.grants.at(-1)).toMatchObject({ allowOffline: true });
     expect(state.rains).toEqual([]);
-    expect(state.replies).toEqual([{ platform: "kick", text: "Las lluvias solo funcionan en directo", sinDirecto: true }]);
+    expect(state.replies).toEqual([]);
   });
 
   it("!lluvia de quien no es el streamer ni un mod: se ignora sin contestar", async () => {
@@ -158,12 +152,12 @@ describe("qué contesta el bot y cuándo vale sin directo", () => {
 
   it("con directo, !lluvia reparte y se anuncia (el anuncio va aparte y solo en directo)", async () => {
     state.rainResult = { ok: true, points: 20, recipients: 12, left: 1980, kind: "lluvia", live: true };
-    await say("!lluvia 20", someone({ authorized: true }));
+    await say("!lluvia 20", someone({ authorized: true, streamer: true }));
     expect(state.rains).toHaveLength(1);
     expect(state.replies).toEqual([]);
     // Otros rechazos (tope diario) solo pasan en directo: la respuesta no vale sin directo.
     state.rainResult = { ok: false, reason: "DAILY_CAP", left: 0 };
-    expect(await say("!lluvia 20", someone({ authorized: true }))).toMatchObject({ text: "@ana tope diario de puntos alcanzado", sinDirecto: false });
+    expect(await say("!lluvia 20", someone({ authorized: true, streamer: true }))).toMatchObject({ text: "@ana tope diario de puntos alcanzado", sinDirecto: false });
   });
 
   it("!bet y !paga piden haber confirmado en la web que es mayor de edad (como la extensión)", async () => {

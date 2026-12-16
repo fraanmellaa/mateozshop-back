@@ -39,6 +39,12 @@ export async function POST(
     if (!user) {
       return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });
     }
+    // Una cuenta baneada no se puede borrar: al borrarla se liberan su Discord,
+    // Kick y Twitch y podría volver a registrarse limpia (saltarse el baneo).
+    // Se conserva para evitar el fraude (lo dice la política de privacidad).
+    if (user.is_banned) {
+      return NextResponse.json({ success: false, error: "USER_BANNED" }, { status: 403 });
+    }
 
     const { error } = await getSupabaseAdmin().rpc("user_delete_account", {
       p_user_id: user.id,

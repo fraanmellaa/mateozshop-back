@@ -33,9 +33,9 @@ import { textCommandReply, textCommandsHelp } from "./textCommands";
  * de Kick y Twitch en segundo plano (`after`), después de responder a la
  * plataforma. Nunca lanza.
  *
- *  · `!lluvia 50` y `!cerrar`: solo el streamer o un moderador (la insignia
- *    llega en el mensaje; no hace falta que estén vinculados a la tienda). Si
- *    los escribe otra persona, se ignoran sin contestar.
+ *  · `!lluvia 50`: solo el streamer. `!cerrar`: el streamer o un moderador
+ *    (la insignia llega en el mensaje; no hace falta que estén vinculados a la
+ *    tienda). Si los escribe otra persona, se ignoran sin contestar.
  *  · `!puja`, `!top`, `!comandos`, `!prediccion` (sin número) y los comandos
  *    de texto (`!bonos`, `!discord`…): cualquiera.
  *  · `!bet`, `!paga`, `!puntos`: cualquiera con la cuenta vinculada y sin baneo.
@@ -46,8 +46,7 @@ import { textCommandReply, textCommandsHelp } from "./textCommands";
  * respuesta por persona cada 30 segundos, como mucho.
  *
  * Sin directo el bot solo contesta a las consultas (`!comandos`, `!puntos`,
- * `!top`, `!puja`, `!prediccion`) y a `!lluvia` de un mod con «Las lluvias
- * solo funcionan en directo». La `!lluvia` del propio streamer vale también sin
+ * `!top`, `!puja`, `!prediccion`). La `!lluvia` del streamer vale también sin
  * directo (sale la animación, sin aviso). Lo demás que da o mueve puntos sigue
  * siendo solo en directo.
  */
@@ -271,9 +270,10 @@ async function voteReply(context: ChatCommandContext, userId: number, number: nu
 export async function runChatCommand(command: ChatCommand, context: ChatCommandContext): Promise<void> {
   const who = `@${context.chatterName}`;
   try {
-    // Solo el streamer y los moderadores. A los demás no se les contesta.
+    // Solo el streamer (MateoZ): las lluvias no las lanzan los mods, igual que
+    // en el panel del directo. A los demás no se les contesta.
     if (command.type === "rain") {
-      if (!context.authorized) return;
+      if (context.streamer !== true) return;
       const result = await grantStreamPoints({
         points: command.points,
         issuer: { platform: context.platform, id: context.chatterId },

@@ -43,8 +43,10 @@ export async function getGamesSettings(): Promise<GamesSettings> {
     .limit(1);
 
   if (error) {
-    console.error("Error reading games settings, using defaults:", error);
-    return DEFAULT_GAMES_SETTINGS;
+    // Un fallo puntual de la base de datos no cambia los límites: se siguen
+    // usando los últimos leídos bien y, si no hay, los de por defecto.
+    console.error("Error reading games settings, using last good or defaults:", error);
+    return cache?.value ?? DEFAULT_GAMES_SETTINGS;
   }
 
   const parsed = gamesSettingsSchema.safeParse(

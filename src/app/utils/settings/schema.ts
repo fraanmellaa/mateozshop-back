@@ -145,19 +145,22 @@ export const gamesSettingsSchema = z.object({
 export type GamesSettings = z.infer<typeof gamesSettingsSchema>;
 
 export const DEFAULT_GAMES_SETTINGS: GamesSettings = {
-  crash: { rtp: 0.9, maxMult: 1000, minBet: 10, maxBet: 2000 },
+  // Los mismos límites que hay en producción desde el 05/12/2026 (Mateo): si
+  // la fila de ajustes falla o se borra, el juego sigue con estos, no con los
+  // antiguos (2.000 de apuesta y 1.000x).
+  crash: { rtp: 0.8, maxMult: 100, minBet: 10, maxBet: 100 },
   plinko: {
     minBet: 10,
-    maxBet: 1000,
-    maxBalls: 100,
+    maxBet: 100,
+    maxBalls: 10,
     levels: {
-      facil: { outer: [16, 9, 2, 1.4, 1.4, 1.2], rtp: 0.92 },
-      medio: { outer: [110, 41, 10, 5, 3, 1.5], rtp: 0.9 },
-      hard: { outer: [1000, 130, 26, 9, 4, 1.5], rtp: 0.88 },
-      extreme: { outer: [10000, 250, 25, 5, 1, 0.5], rtp: 0.8, maxBet: 100 },
+      facil: { outer: [16, 9, 2, 1.4, 1.4, 1.2], rtp: 0.8, maxBet: 100 },
+      medio: { outer: [110, 41, 10, 5, 3, 1.5], rtp: 0.8, maxBet: 50 },
+      hard: { outer: [1000, 130, 26, 9, 4, 1.5], rtp: 0.8, maxBet: 10 },
+      extreme: { outer: [1000, 250, 25, 5, 1, 0.5], rtp: 0.8, maxBet: 10 },
     },
   },
-  mines: { rtp: 0.9, maxMult: 1000, minBet: 10, maxBet: 1000 },
+  mines: { rtp: 0.8, maxMult: 100, minBet: 10, maxBet: 100 },
   roulette: { rtp: 0.8, minBet: 10, maxBet: 100, maxTotal: 500 },
   tournament: { level: "medio", spinsPerEntry: 1000, chipsPerSpin: 100 },
 };

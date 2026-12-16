@@ -48,4 +48,12 @@ describe("abrir un «¿cuánto paga?» sin directo", () => {
     const points = fake.calls.filter((call) => call.fn === "stream_prediction_create").map((call) => call.args.p_winner_points);
     expect(points).toEqual([5000, 2500]);
   });
+
+  it("un mod no puede poner un premio mayor que el de los ajustes (sí uno menor)", async () => {
+    await createStreamPrediction(input, "admin", { allowOffline: true, winnerPoints: 50_000, capToDefault: true });
+    await createStreamPrediction(input, "admin", { allowOffline: true, winnerPoints: 1000, capToDefault: true });
+    await createStreamPrediction(input, "admin", { allowOffline: true, capToDefault: true });
+    const points = fake.calls.filter((call) => call.fn === "stream_prediction_create").map((call) => call.args.p_winner_points);
+    expect(points).toEqual([2500, 1000, 2500]);
+  });
 });
