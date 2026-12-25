@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import { createHash, createHmac, randomBytes } from "crypto";
 
+import { isMissingFunction } from "@/app/utils/products/currency";
 import { derivedSecret } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -942,17 +943,27 @@ export async function refreshTikTokVideoRows(
           const video = found.get(row.video_id);
 
           if (!video) {
-            const failures = (row.refresh_failures || 0) + 1;
-            const { error } = await supabase
-              .from("user_tiktok_videos")
-              .update({
-                refresh_failures: failures,
-                ...(failures >= TIKTOK_VIDEO_MAX_REFRESH_FAILURES
-                  ? { unavailable_at: now }
-                  : {}),
-                updated_at: now,
-              })
-              .eq("id", row.id);
+            // Migración 0072: suma el fallo sobre lo guardado, no sobre lo leído
+            // al empezar (dos refrescos solapados ya no se comen un fallo).
+            let { error } = await supabase.rpc("tiktok_video_refresh_failed", {
+              p_id: row.id,
+              p_max_failures: TIKTOK_VIDEO_MAX_REFRESH_FAILURES,
+              p_now: now,
+            });
+            if (error && isMissingFunction(error, "tiktok_video_refresh_failed")) {
+              // Sin la 0072 todavía: como antes.
+              const failures = (row.refresh_failures || 0) + 1;
+              ({ error } = await supabase
+                .from("user_tiktok_videos")
+                .update({
+                  refresh_failures: failures,
+                  ...(failures >= TIKTOK_VIDEO_MAX_REFRESH_FAILURES
+                    ? { unavailable_at: now }
+                    : {}),
+                  updated_at: now,
+                })
+                .eq("id", row.id));
+            }
 
             if (error) {
               console.error("Error marcando vídeo de TikTok no encontrado:", error);

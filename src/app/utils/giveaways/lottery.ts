@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { hashSeed, newServerSeed, uniformAt } from "@/app/utils/fair";
 import { sendWinnerNotificationEmail } from "@/app/utils/email";
 import { publishUserNotification } from "@/app/utils/realtime";
+import { isMissingFunction } from "@/app/utils/products/currency";
 import { fetchAllRows } from "./fetchAll";
 
 type EntryRow = {
@@ -221,21 +222,29 @@ export const performGiveawayLottery = async (giveawayId: number, options: { forc
         .filter(Boolean)
         .join(" ");
 
-      // Se releen los comentarios justo antes de escribir: los leídos al
-      // principio pueden haberse quedado viejos (un comentario del admin
-      // mientras se enviaba el email se perdería).
-      const { data: freshRows, error: freshError } = await supabase
-        .from("giveaways")
-        .select("comments")
-        .eq("id", giveawayId)
-        .limit(1);
-      const currentComments = freshError ? giveaway.comments : freshRows?.[0]?.comments;
-      const { error: commentError } = await supabase
-        .from("giveaways")
-        .update({
-          comments: [...(Array.isArray(currentComments) ? currentComments : []), { created_at: now, message }],
-        })
-        .eq("id", giveawayId);
+      // Migración 0072: se añade en una sola sentencia, así un comentario del
+      // admin escrito mientras se enviaba el email no se pierde.
+      const note = { created_at: now, message };
+      let { error: commentError } = await supabase.rpc("giveaway_add_comment", {
+        p_id: giveawayId,
+        p_comment: note,
+      });
+      if (commentError && isMissingFunction(commentError, "giveaway_add_comment")) {
+        // Sin la 0072 todavía: se releen los comentarios justo antes de escribir
+        // (los leídos al principio pueden haberse quedado viejos).
+        const { data: freshRows, error: freshError } = await supabase
+          .from("giveaways")
+          .select("comments")
+          .eq("id", giveawayId)
+          .limit(1);
+        const currentComments = freshError ? giveaway.comments : freshRows?.[0]?.comments;
+        ({ error: commentError } = await supabase
+          .from("giveaways")
+          .update({
+            comments: [...(Array.isArray(currentComments) ? currentComments : []), note],
+          })
+          .eq("id", giveawayId));
+      }
       if (commentError) {
         console.error(`[giveaways] ${giveawayId}: could not store delivery note`, commentError);
       }

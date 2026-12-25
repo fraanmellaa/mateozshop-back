@@ -3,6 +3,7 @@ import { sendCustomEmail } from "@/app/utils/email";
 import { fetchAllRows } from "./fetchAll";
 import { getGiveawayEntries, getGiveawayWinners } from "./index";
 import { refundPoints } from "@/app/utils/points";
+import { isMissingFunction } from "@/app/utils/products/currency";
 
 export interface DecoratedGiveaway {
   id: number;
@@ -319,6 +320,24 @@ export async function deleteGiveaway(id: number) {
 export async function addGiveawayComment(id: number, message: string) {
   const supabase = getSupabaseAdmin();
 
+  const newComment = {
+    created_at: Math.floor(Date.now() / 1000),
+    message,
+  };
+
+  // Migración 0072: se añade en una sola sentencia y no pisa otro comentario
+  // escrito a la vez (por ejemplo la nota de entrega del ganador).
+  const { data: saved, error: rpcError } = await supabase.rpc("giveaway_add_comment", {
+    p_id: id,
+    p_comment: newComment,
+  });
+  if (!rpcError) {
+    if (saved == null) throw new Error("Sorteo no encontrado");
+    return { success: true, comment: newComment };
+  }
+  if (!isMissingFunction(rpcError, "giveaway_add_comment")) throw rpcError;
+
+  // Sin la 0072 todavía: leer y escribir como antes.
   const { data: giveawayRows, error } = await supabase
     .from("giveaways")
     .select("comments")
@@ -328,11 +347,6 @@ export async function addGiveawayComment(id: number, message: string) {
 
   const giveaway = giveawayRows?.[0];
   if (!giveaway) throw new Error("Sorteo no encontrado");
-
-  const newComment = {
-    created_at: Math.floor(Date.now() / 1000),
-    message,
-  };
 
   const { error: updateError } = await supabase
     .from("giveaways")

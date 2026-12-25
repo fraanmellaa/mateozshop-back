@@ -1,4 +1,5 @@
 import { getLivePlatforms } from "@/app/utils/live/status";
+import { isMissingFunction } from "@/app/utils/products/currency";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 import { CHAT_PLATFORMS, type ChatPlatform } from "./bot";
@@ -109,6 +110,27 @@ export function timerDue(state: TimerState, messages: number, at: number): "too_
   return null;
 }
 
+/**
+ * Apunta el turno (cuándo salió y cuál toca después) y pone a 0 los mensajes.
+ * Con la migración 0072 lo hace de forma atómica y solo si sigue tocando: si el
+ * cron se solapa consigo mismo, una de las dos ejecuciones se lleva false y no
+ * manda nada. Sin la 0072, escribe como antes (siempre true).
+ */
+async function claimTurn(platform: ChatPlatform, nextIndex: number, at: number): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().rpc("chat_timer_claim", {
+    p_platform: platform,
+    p_next_index: nextIndex,
+    p_min_gap: TIMER_GAP_SECONDS - CRON_SLACK_SECONDS,
+    p_now: at,
+  });
+  if (!error) return data === true;
+  if (!isMissingFunction(error, "chat_timer_claim")) throw error;
+
+  await writeValue(stateKey(platform), { sentAt: at, index: nextIndex });
+  await writeValue(countKey(platform), { n: 0 });
+  return true;
+}
+
 async function runTimer(platform: ChatPlatform): Promise<TimerOutcome> {
   try {
     const stored = await readValue(stateKey(platform));
@@ -123,8 +145,7 @@ async function runTimer(platform: ChatPlatform): Promise<TimerOutcome> {
     const text = await textCommandReply(timer.key, platform, { withName: true });
     if (!text) return "failed";
     // Se apunta antes de mandarlo: si algo falla a medias, mejor saltarse uno que repetirlo.
-    await writeValue(stateKey(platform), { sentAt: at, index: timer.next });
-    await writeValue(countKey(platform), { n: 0 });
+    if (!(await claimTurn(platform, timer.next, at))) return "too_soon";
     enoughUntil[platform] = 0;
     return await enviarChat(platform, text, { enlacesPropios: true });
   } catch (error) {
