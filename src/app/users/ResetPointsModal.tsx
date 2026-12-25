@@ -14,7 +14,7 @@ import {
 interface ResetPointsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   username: string;
   currentPoints: number;
 }
@@ -29,11 +29,13 @@ export default function ResetPointsModal({
   const [isLoading, setIsLoading] = useState(false);
 
   const handleConfirm = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     try {
       await onConfirm();
       onClose();
     } catch (error) {
+      // El aviso lo muestra PageBody; el modal sigue abierto para reintentar.
       console.error("Error resetting points:", error);
     } finally {
       setIsLoading(false);
@@ -41,12 +43,12 @@ export default function ResetPointsModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={() => !isLoading && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Resetear Puntos</DialogTitle>
+          <DialogTitle>Reiniciar puntos</DialogTitle>
           <DialogDescription>
-            ¿Estás seguro de que quieres resetear los puntos del usuario{" "}
+            ¿Dejar a 0 los puntos de{" "}
             <strong>{username}</strong>?
             <br />
             <br />
@@ -61,7 +63,7 @@ export default function ResetPointsModal({
         </DialogHeader>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             Cancelar
           </Button>
           <Button
@@ -69,7 +71,7 @@ export default function ResetPointsModal({
             disabled={isLoading}
             variant="destructive"
           >
-            {isLoading ? "Reseteando..." : "Sí, Resetear"}
+            {isLoading ? "Reiniciando..." : "Sí, dejar a 0"}
           </Button>
         </DialogFooter>
       </DialogContent>

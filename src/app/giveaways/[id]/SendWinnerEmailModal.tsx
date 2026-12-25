@@ -18,11 +18,17 @@ import { Textarea } from "@/components/ui/textarea";
 interface SendWinnerEmailModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSend: (subject: string, message: string) => void;
+  /** Devuelve true si el email ha salido; si no, el modal se queda abierto con el texto. */
+  onSend: (subject: string, message: string) => Promise<boolean>;
   winnerEmail: string;
   winnerName: string;
   giveawayTitle: string;
 }
+
+const defaultSubject = (title: string) => `Has ganado el sorteo «${title}»`;
+
+const defaultMessage = (name: string, title: string) =>
+  `Hola${name ? ` ${name}` : ""}:\n\nHas ganado el sorteo «${title}». Te escribiremos pronto para organizar la entrega del premio.\n\nGracias por participar.\n\nMateoZ Shop`;
 
 export default function SendWinnerEmailModal({
   isOpen,
@@ -32,36 +38,35 @@ export default function SendWinnerEmailModal({
   winnerName,
   giveawayTitle,
 }: SendWinnerEmailModalProps) {
-  const [subject, setSubject] = useState(
-    `¡Felicidades! Has ganado: ${giveawayTitle}`
-  );
-  const [message, setMessage] = useState(
-    `¡Hola ${winnerName}!\n\n¡Felicidades! Has sido seleccionado como ganador de nuestro sorteo "${giveawayTitle}".\n\nNuestro equipo se pondrá en contacto contigo pronto para coordinar la entrega del premio.\n\n¡Gracias por participar!\n\n— El equipo de MateoZShop`
-  );
+  const [subject, setSubject] = useState(() => defaultSubject(giveawayTitle));
+  const [message, setMessage] = useState(() => defaultMessage(winnerName, giveawayTitle));
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !message.trim()) return;
+    if (isLoading || !subject.trim() || !message.trim()) return;
+    if (!confirm(`¿Enviar este email a ${winnerEmail || winnerName}?`)) return;
 
     setIsLoading(true);
+    let sent = false;
     try {
-      await onSend(subject.trim(), message.trim());
-      handleClose();
-    } catch (error) {
-      console.error("Error sending email:", error);
+      sent = await onSend(subject.trim(), message.trim());
     } finally {
       setIsLoading(false);
     }
+    if (sent) reset();
   };
 
-  const handleClose = () => {
+  const reset = () => {
     onClose();
-    // Reset form cuando se cierra
-    setSubject(`¡Felicidades! Has ganado: ${giveawayTitle}`);
-    setMessage(
-      `¡Hola ${winnerName}!\n\n¡Felicidades! Has sido seleccionado como ganador de nuestro sorteo "${giveawayTitle}".\n\nNuestro equipo se pondrá en contacto contigo pronto para coordinar la entrega del premio.\n\n¡Gracias por participar!\n\n— El equipo de MateoZShop`
-    );
+    setSubject(defaultSubject(giveawayTitle));
+    setMessage(defaultMessage(winnerName, giveawayTitle));
+  };
+
+  // Cerrar sin enviar no borra lo escrito, por si se cierra sin querer.
+  const handleClose = () => {
+    if (isLoading) return;
+    onClose();
   };
 
   return (
@@ -71,7 +76,13 @@ export default function SendWinnerEmailModal({
           <DialogHeader>
             <DialogTitle>Enviar email al ganador</DialogTitle>
             <DialogDescription>
-              Enviando email a: <strong>{winnerEmail}</strong>
+              {winnerEmail ? (
+                <>
+                  Para <strong>{winnerEmail}</strong>
+                </>
+              ) : (
+                "El ganador no tiene email guardado."
+              )}
             </DialogDescription>
           </DialogHeader>
 

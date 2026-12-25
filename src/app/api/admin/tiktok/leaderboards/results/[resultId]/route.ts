@@ -48,7 +48,7 @@ export async function PUT(
     const status = String(body?.status || "");
     const reviewNote =
       typeof body?.review_note === "string" && body.review_note.trim()
-        ? body.review_note
+        ? body.review_note.slice(0, 2000)
         : undefined;
 
     if (

@@ -17,7 +17,7 @@ export default async function TikTokLeaderboardsPage() {
 
   return (
     <div className="p-6">
-      <SiteHeader title="TikTok Leaderboards" />
+      <SiteHeader title="Leaderboards de TikTok" />
       <Suspense fallback={<div>Cargando leaderboards...</div>}>
         <PageBody initialLeaderboards={leaderboards} />
       </Suspense>

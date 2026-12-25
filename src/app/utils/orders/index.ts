@@ -25,7 +25,7 @@ export const getOrders = async (): Promise<DecoratedOrder[]> => {
         delivered_code,
         code_email_sent,
         currency,
-        user:users!orders_user_id_fkey(id, username, email, steam_trade_url),
+        user:users!orders_user_id_fkey(id, username, steam_trade_url),
         product:products!orders_product_id_fkey(id, name, image, price, delivery_type)
       `
       )

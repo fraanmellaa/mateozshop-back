@@ -28,7 +28,7 @@ const RETURN_ERRORS: Record<string, string> = {
 };
 
 function formatDate(ts: number | null) {
-  return ts ? new Date(ts * 1000).toLocaleString("es-ES") : "—";
+  return ts ? new Date(ts * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" }) : "—";
 }
 
 export default function PageBody({

@@ -42,8 +42,15 @@ export default function ReviewOrderModal({
   const [note, setNote] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  // No se cierra a mitad de guardar, y la nota no pasa de un pedido a otro.
+  const handleClose = () => {
+    if (isLoading) return;
+    setNote("");
+    onClose();
+  };
+
   const handleConfirm = async () => {
-    if (orderId === null) return;
+    if (orderId === null || isLoading) return;
     setIsLoading(true);
     try {
       if (passNext) {
@@ -85,7 +92,7 @@ export default function ReviewOrderModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>
@@ -114,7 +121,7 @@ export default function ReviewOrderModal({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={onClose}>
+          <Button variant="outline" type="button" onClick={handleClose} disabled={isLoading}>
             Cancelar
           </Button>
           <Button

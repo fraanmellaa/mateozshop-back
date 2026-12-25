@@ -4,6 +4,7 @@ import { safeEqual } from "@/lib/env";
 import { chatsPremios, enviarTelegramPremios, escaparHtml, secretoWebhookPremios } from "@/lib/telegram/premios";
 import { textoPendientes } from "@/app/utils/orders/telegram";
 import { textoVerificacionesPendientes } from "@/app/utils/verification/telegram";
+import { rateLimit } from "@/app/utils/rateLimit";
 
 const ok = () => NextResponse.json({ ok: true });
 
@@ -50,7 +51,11 @@ export async function POST(request: NextRequest) {
   }
   if (!autorizados.includes(chatId)) {
     // A un desconocido no se le contesta; a los de la lista se les dice quién es
-    // y su chat id, por si hay que añadirlo.
+    // y su chat id, por si hay que añadirlo. Una vez por chat y hora: si no,
+    // cualquiera que encuentre el bot puede inundar de avisos a los admins.
+    if (!(await rateLimit(`tg-premios-desconocido:${chatId.slice(0, 32)}`, { max: 1, windowSeconds: 3600 }))) {
+      return ok();
+    }
     const chat = message.chat ?? {};
     const nombre = [chat.first_name, chat.last_name].filter((v) => typeof v === "string").join(" ");
     const usuario = typeof chat.username === "string" ? ` (@${chat.username})` : "";

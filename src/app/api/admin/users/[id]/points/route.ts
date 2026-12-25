@@ -34,7 +34,7 @@ export async function POST(
       );
     }
 
-    const body = bodySchema.parse(await request.json());
+    const body = bodySchema.parse(await request.json().catch(() => null));
 
     let user = null;
 

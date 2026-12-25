@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fromDateTimeLocal } from "../utils/datetime";
 import { Plus, X } from "lucide-react";
+import { toast } from "sonner";
 
 interface CreateGiveawayModalProps {
   isOpen: boolean;
@@ -59,17 +60,30 @@ export default function CreateGiveawayModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+
+    // Convertir fechas y horas a timestamps Unix
+    const start_at = fromDateTimeLocal(
+      `${formData.start_date}T${formData.start_time}`
+    );
+    const end_at = fromDateTimeLocal(
+      `${formData.end_date}T${formData.end_time}`
+    );
+    const cost = Number(formData.cost);
+    const codes = formData.codes.filter((code) => code.trim() !== "");
+
+    if (!formData.title.trim()) return void toast.error("Pon un título al sorteo");
+    if (!Number.isInteger(cost) || cost < 1)
+      return void toast.error("El coste tiene que ser un número entero de 1 o más");
+    if (!Number.isFinite(start_at) || !Number.isFinite(end_at))
+      return void toast.error("Revisa las fechas y horas de inicio y fin");
+    if (end_at <= start_at)
+      return void toast.error("El fin tiene que ser después del inicio");
+    if (formData.sendable && codes.length === 0)
+      return void toast.error("Si el sorteo es enviable, añade al menos un código");
+
     setIsLoading(true);
-
     try {
-      // Convertir fechas y horas a timestamps Unix
-      const start_at = fromDateTimeLocal(
-        `${formData.start_date}T${formData.start_time}`
-      );
-      const end_at = fromDateTimeLocal(
-        `${formData.end_date}T${formData.end_time}`
-      );
-
       const response = await fetch("/api/admin/giveaways", {
         method: "POST",
         headers: {
@@ -78,18 +92,17 @@ export default function CreateGiveawayModal({
         body: JSON.stringify({
           title: formData.title,
           image: formData.image,
-          cost: parseInt(formData.cost),
+          cost,
           start_at,
           end_at,
           sendable: formData.sendable,
           rules: formData.rules,
-          codes: formData.sendable
-            ? formData.codes.filter((code) => code.trim() !== "")
-            : [],
+          codes: formData.sendable ? codes : [],
         }),
       });
 
       if (response.ok) {
+        toast.success("Sorteo creado");
         onSuccess();
         setFormData({
           title: "",
@@ -104,18 +117,19 @@ export default function CreateGiveawayModal({
           rules: "",
         });
       } else {
-        const error = await response.json();
-        alert(`Error: ${error.error}`);
+        const error = await response.json().catch(() => ({}));
+        toast.error(error.error || "Error al crear el sorteo");
       }
     } catch (error) {
       console.error("Error creating giveaway:", error);
-      alert("Error al crear el sorteo");
+      toast.error("Error al crear el sorteo");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setFormData({
       title: "",
       image: "",
@@ -135,9 +149,9 @@ export default function CreateGiveawayModal({
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Crear Nuevo Sorteo</DialogTitle>
+          <DialogTitle>Crear sorteo</DialogTitle>
           <DialogDescription>
-            Completa los datos para crear un nuevo sorteo.
+            Las horas son las de tu ordenador.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -157,7 +171,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="image" className="text-right">
-              Imagen URL
+              URL de la imagen
             </Label>
             <Input
               id="image"
@@ -172,7 +186,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="cost" className="text-right">
-              Costo (pts)
+              Coste (pts)
             </Label>
             <Input
               id="cost"
@@ -188,7 +202,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="start_date" className="text-right">
-              Fecha Inicio
+              Fecha de inicio
             </Label>
             <Input
               id="start_date"
@@ -203,7 +217,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="start_time" className="text-right">
-              Hora Inicio
+              Hora de inicio
             </Label>
             <Input
               id="start_time"
@@ -218,7 +232,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="end_date" className="text-right">
-              Fecha Fin
+              Fecha de fin
             </Label>
             <Input
               id="end_date"
@@ -233,7 +247,7 @@ export default function CreateGiveawayModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="end_time" className="text-right">
-              Hora Fin
+              Hora de fin
             </Label>
             <Input
               id="end_time"
@@ -269,7 +283,7 @@ export default function CreateGiveawayModal({
           {/* Campo Sendable */}
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="sendable" className="text-right">
-              Sorteo Enviable
+              Enviable
             </Label>
             <div className="col-span-3 flex items-center space-x-2">
               <Checkbox
@@ -292,7 +306,7 @@ export default function CreateGiveawayModal({
           {/* Códigos (solo si sendable es true) */}
           {formData.sendable && (
             <div className="space-y-2">
-              <Label className="text-sm font-medium">Códigos del Sorteo</Label>
+              <Label className="text-sm font-medium">Códigos del sorteo</Label>
               {formData.codes.map((code, index) => (
                 <div key={index} className="flex items-center gap-2">
                   <Input
@@ -321,17 +335,17 @@ export default function CreateGiveawayModal({
                 className="w-full"
               >
                 <Plus className="h-4 w-4 mr-2" />
-                Agregar Código
+                Añadir código
               </Button>
             </div>
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isLoading}>
               Cancelar
             </Button>
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? "Creando..." : "Crear Sorteo"}
+              {isLoading ? "Creando..." : "Crear sorteo"}
             </Button>
           </DialogFooter>
         </form>

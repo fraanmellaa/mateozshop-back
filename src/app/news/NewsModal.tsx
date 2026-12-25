@@ -47,7 +47,8 @@ function NewsModalInner({ isOpen, news, onClose, onSuccess }: Props) {
   const imageInvalid = image !== "" && !/^https:\/\/\S+$/i.test(image);
   const link = form.link_url.trim();
   const linkInvalid = link !== "" && !isSafeNewsLink(link);
-  const invalid = imageInvalid || linkInvalid;
+  const titleMissing = form.title.trim() === "";
+  const invalid = imageInvalid || linkInvalid || titleMissing;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

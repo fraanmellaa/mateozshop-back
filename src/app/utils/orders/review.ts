@@ -66,11 +66,14 @@ export async function reviewOrderCore(
     return { success: false, error: reason };
   }
 
-  const { data: users } = await supabase
+  const { data: users, error: userError } = await supabase
     .from("users")
     .select("email")
     .eq("id", result.user_id)
     .limit(1);
+  // La decisión ya está tomada: sin email solo se avisa en el log (y el panel
+  // muestra que el código no se envió, para reenviarlo).
+  if (userError) console.error(`Order ${orderId}: could not read user email`, userError);
   const email: string | null = users?.[0]?.email ?? null;
 
   if (result.action === "rejected") {

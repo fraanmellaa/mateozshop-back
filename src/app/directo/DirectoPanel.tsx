@@ -3,7 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CloudRain, Coins, LogOut, Plus, RotateCcw, Search, Smile, Timer, Type, X } from "lucide-react";
+import { CloudRain, Coins, LogOut, Plus, RefreshCw, RotateCcw, Search, Smile, Timer, Type, X } from "lucide-react";
 import { toast } from "sonner";
 
 import type { PlatformTitle, TitleResult } from "@/app/utils/live/title";
@@ -1051,7 +1051,7 @@ function TitleCard() {
   const inputRef = useRef<HTMLInputElement>(null);
   const emojiBox = useRef<HTMLDivElement>(null);
   const [emojisOpen, setEmojisOpen] = useState(false);
-  // Sugerencias: se recalculan 300 ms después de dejar de escribir; 🔄 cambia la mezcla.
+  // Sugerencias: se recalculan 300 ms después de dejar de escribir; el botón de recargar cambia la mezcla.
   const [seed, setSeed] = useState(() => Date.now() % 100000);
   const [ideasFor, setIdeasFor] = useState("");
   const ideas = suggestTitles(ideasFor, seed);
@@ -1254,9 +1254,10 @@ function TitleCard() {
               type="button"
               aria-label="Otras sugerencias"
               onClick={() => setSeed((value) => value + 1)}
+              title="Otras sugerencias"
               className="rounded-lg px-2 py-1 text-sm text-[#8a94a8] hover:text-white"
             >
-              🔄
+              <RefreshCw size={16} />
             </button>
           </div>
           <div className="flex flex-wrap gap-2">

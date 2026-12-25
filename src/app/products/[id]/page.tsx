@@ -47,7 +47,7 @@ export default async function ProductDetailPage({
             {/* Product Info */}
             <div className="space-y-4">
               <h2 className="text-xl font-semibold mb-4">
-                Información del Producto
+                Información del premio
               </h2>
 
               <div className="bg-muted/50 p-4 rounded-lg">
@@ -77,9 +77,9 @@ export default async function ProductDetailPage({
                       Creado
                     </span>
                     <p className="text-lg">
-                      {new Date(product.created_at * 1000).toLocaleDateString(
-                        "es-ES"
-                      )}
+                      {new Date(product.created_at * 1000).toLocaleDateString("es-ES", {
+                        timeZone: "Europe/Madrid",
+                      })}
                     </p>
                   </div>
                 </div>
@@ -112,13 +112,13 @@ export default async function ProductDetailPage({
             {product.delivery_type === "code" && (
               <div className="space-y-4">
                 <h2 className="text-xl font-semibold mb-4">
-                  Gestión de Códigos
+                  Códigos
                 </h2>
 
                 {/* Available Codes */}
                 <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-4 rounded-lg">
                   <h3 className="font-medium text-green-800 dark:text-green-200 mb-2">
-                    Códigos Disponibles ({product.codes.length})
+                    Disponibles ({product.codes.length})
                   </h3>
                   <div className="max-h-40 overflow-y-auto space-y-1">
                     {product.codes.length > 0 ? (
@@ -141,7 +141,7 @@ export default async function ProductDetailPage({
                 {/* Used Codes */}
                 <div className="bg-gray-50 dark:bg-gray-950/20 border border-gray-200 dark:border-gray-800 p-4 rounded-lg">
                   <h3 className="font-medium text-gray-800 dark:text-gray-200 mb-2">
-                    Códigos Usados ({product.used_codes.length})
+                    Usados ({product.used_codes.length})
                   </h3>
                   <div className="max-h-40 overflow-y-auto space-y-1">
                     {product.used_codes.length > 0 ? (

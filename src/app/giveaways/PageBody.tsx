@@ -42,6 +42,7 @@ import {
   ColumnFiltersState,
 } from "@tanstack/react-table";
 import Image from "next/image";
+import { toast } from "sonner";
 import CreateGiveawayModal from "./CreateGiveawayModal";
 import EditGiveawayModal from "./EditGiveawayModal";
 
@@ -72,52 +73,60 @@ export default function PageBody({
     }
   };
 
-  const handleFinishGiveaway = async (id: number) => {
-    if (!confirm("¿Estás seguro de que quieres finalizar este sorteo?")) {
-      return;
-    }
+  // Sorteo con una acción en curso: evita lanzarla dos veces seguidas.
+  const [busyId, setBusyId] = useState<number | null>(null);
 
+  const runGiveawayAction = async (
+    id: number,
+    request: () => Promise<Response>,
+    ok: (data: { lottery?: { success?: boolean } }) => string,
+    fail: string
+  ) => {
+    if (busyId !== null) return;
+    setBusyId(id);
     try {
-      const response = await fetch(`/api/admin/giveaways/${id}/finish`, {
-        method: "POST",
-      });
-
+      const response = await request();
       if (response.ok) {
+        toast.success(ok(await response.json().catch(() => ({}))));
         router.refresh();
       } else {
-        const error = await response.json();
-        alert(`Error: ${error.error}`);
+        const error = await response.json().catch(() => ({}));
+        toast.error(error.error || fail);
       }
     } catch (error) {
-      console.error("Error finishing giveaway:", error);
-      alert("Error al finalizar el sorteo");
+      console.error(fail, error);
+      toast.error(fail);
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleDeleteGiveaway = async (id: number) => {
+  const handleFinishGiveaway = (giveaway: DecoratedGiveaway) => {
+    if (!confirm(`¿Cerrar «${giveaway.title}» ya? Se elige el ganador ahora y nadie más podrá apuntarse.`)) return;
+    void runGiveawayAction(
+      giveaway.id,
+      () => fetch(`/api/admin/giveaways/${giveaway.id}/finish`, { method: "POST" }),
+      (data) =>
+        data.lottery?.success === false
+          ? "Sorteo cerrado. El ganador se elegirá en la próxima pasada automática"
+          : "Sorteo cerrado y ganador elegido",
+      "Error al cerrar el sorteo"
+    );
+  };
+
+  const handleDeleteGiveaway = (giveaway: DecoratedGiveaway) => {
     if (
       !confirm(
-        "¿Estás seguro de que quieres eliminar este sorteo? Esta acción no se puede deshacer."
+        `¿Eliminar «${giveaway.title}»? Si aún no tiene ganador, se devuelven los puntos de las entradas. No se puede deshacer.`
       )
-    ) {
+    )
       return;
-    }
-
-    try {
-      const response = await fetch(`/api/admin/giveaways/${id}`, {
-        method: "DELETE",
-      });
-
-      if (response.ok) {
-        router.refresh();
-      } else {
-        const error = await response.json();
-        alert(`Error: ${error.error}`);
-      }
-    } catch (error) {
-      console.error("Error deleting giveaway:", error);
-      alert("Error al eliminar el sorteo");
-    }
+    void runGiveawayAction(
+      giveaway.id,
+      () => fetch(`/api/admin/giveaways/${giveaway.id}`, { method: "DELETE" }),
+      () => "Sorteo eliminado",
+      "Error al eliminar el sorteo"
+    );
   };
 
   const columns: ColumnDef<DecoratedGiveaway>[] = [
@@ -165,7 +174,7 @@ export default function PageBody({
     },
     {
       accessorKey: "cost",
-      header: () => <div className="text-left">Costo</div>,
+      header: () => <div className="text-left">Coste</div>,
       cell: ({ row }) => (
         <div className="text-left font-medium">{row.getValue("cost")} pts</div>
       ),
@@ -267,7 +276,10 @@ export default function PageBody({
               <DropdownMenuLabel>Acciones</DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() =>
-                  navigator.clipboard.writeText(giveaway.id.toString())
+                  navigator.clipboard
+                    .writeText(giveaway.id.toString())
+                    .then(() => toast.success("ID copiado"))
+                    .catch(() => toast.error("No se ha podido copiar"))
                 }
               >
                 Copiar ID del sorteo
@@ -292,7 +304,8 @@ export default function PageBody({
               </DropdownMenuItem>
               {giveaway.status === "active" && (
                 <DropdownMenuItem
-                  onClick={() => handleFinishGiveaway(giveaway.id)}
+                  disabled={busyId !== null}
+                  onClick={() => handleFinishGiveaway(giveaway)}
                   className="flex items-center text-yellow-300"
                 >
                   <X className="mr-2 h-4 w-4" />
@@ -301,7 +314,8 @@ export default function PageBody({
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() => handleDeleteGiveaway(giveaway.id)}
+                disabled={busyId !== null}
+                onClick={() => handleDeleteGiveaway(giveaway)}
                 className="flex items-center text-red-300"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
@@ -371,7 +385,7 @@ export default function PageBody({
           className="flex items-center gap-2"
         >
           <Plus className="h-4 w-4" />
-          Crear Sorteo
+          Crear sorteo
         </Button>
       </div>
       <div className="rounded-md border">

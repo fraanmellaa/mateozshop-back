@@ -5,6 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Mail, MessageSquare } from "lucide-react";
 import SendWinnerEmailModal from "./SendWinnerEmailModal";
+import { toast } from "sonner";
+
+const STATUS_TEXT: Record<string, string> = {
+  upcoming: "Próximamente",
+  active: "Activo",
+  finished: "Finalizado",
+};
 
 interface Comment {
   created_at: number;
@@ -32,8 +39,9 @@ export default function GiveawayDetailClient({
   const [showEmailModal, setShowEmailModal] = useState(false);
 
   const handleAddComment = async () => {
+    if (isAddingComment) return;
     if (!newComment.trim()) {
-      alert("El comentario no puede estar vacío");
+      toast.error("Escribe algo antes de añadirlo");
       return;
     }
 
@@ -50,25 +58,25 @@ export default function GiveawayDetailClient({
 
       if (response.ok) {
         const result = await response.json();
-        setComments([result.comment, ...comments]); // Agregar al inicio para mostrar los más recientes primero
+        setComments((prev) => [result.comment, ...prev]); // Agregar al inicio para mostrar los más recientes primero
         setNewComment("");
-        alert("Comentario agregado correctamente");
+        toast.success("Comentario añadido");
       } else {
-        const error = await response.json();
-        alert(error.error || "Error al agregar comentario");
+        const error = await response.json().catch(() => ({}));
+        toast.error(error.error || "Error al añadir el comentario");
       }
     } catch (error) {
       console.error("Error adding comment:", error);
-      alert("Error al agregar comentario");
+      toast.error("Error al añadir el comentario");
     } finally {
       setIsAddingComment(false);
     }
   };
 
-  const handleSendEmail = async (subject: string, message: string) => {
+  const handleSendEmail = async (subject: string, message: string): Promise<boolean> => {
     if (giveaway.winners.length === 0) {
-      alert("No hay ganador para enviar email");
-      return;
+      toast.error("Este sorteo no tiene ganador");
+      return false;
     }
 
     try {
@@ -86,15 +94,16 @@ export default function GiveawayDetailClient({
       );
 
       if (response.ok) {
-        alert("Email enviado al ganador correctamente");
-        setShowEmailModal(false);
-      } else {
-        const error = await response.json();
-        alert(error.error || "Error al enviar email");
+        toast.success("Email enviado al ganador");
+        return true;
       }
+      const error = await response.json().catch(() => ({}));
+      toast.error(error.error || "Error al enviar el email");
+      return false;
     } catch (error) {
       console.error("Error sending email:", error);
-      alert("Error al enviar email");
+      toast.error("Error al enviar el email");
+      return false;
     }
   };
 
@@ -138,10 +147,11 @@ export default function GiveawayDetailClient({
               <Input
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Escribir comentario interno..."
-                onKeyPress={(e) => {
-                  if (e.key === "Enter") {
-                    handleAddComment();
+                placeholder="Comentario interno..."
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleAddComment();
                   }
                 }}
               />
@@ -150,7 +160,7 @@ export default function GiveawayDetailClient({
                 disabled={isAddingComment || !newComment.trim()}
                 size="sm"
               >
-                {isAddingComment ? "..." : "Agregar"}
+                {isAddingComment ? "Añadiendo..." : "Añadir"}
               </Button>
             </div>
           </div>
@@ -164,12 +174,17 @@ export default function GiveawayDetailClient({
             ) : (
               comments.map((comment, index) => (
                 <div
-                  key={index}
+                  // Los nuevos entran arriba: contar desde el final mantiene la clave estable.
+                  key={`${comment.created_at}-${comments.length - index}`}
                   className="p-3 bg-muted/50 rounded-lg border-l-4 border-blue-500/50"
                 >
                   <p className="text-sm mb-1">{comment.message}</p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(comment.created_at * 1000).toLocaleString()}
+                    {new Date(comment.created_at * 1000).toLocaleString("es-ES", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                      timeZone: "Europe/Madrid",
+                    })}
                   </p>
                 </div>
               ))
@@ -184,7 +199,7 @@ export default function GiveawayDetailClient({
         <div className="space-y-2 text-sm">
           <div>
             <span className="font-medium text-muted-foreground">Estado:</span>
-            <span className="ml-2 capitalize">{status}</span>
+            <span className="ml-2">{STATUS_TEXT[status] ?? status}</span>
           </div>
           <div>
             <span className="font-medium text-muted-foreground">ID:</span>

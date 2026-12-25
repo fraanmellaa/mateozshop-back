@@ -53,6 +53,7 @@ export default function ShopSettingsPanel({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
 
     const parsed = shopSettingsSchema.safeParse(
       Object.fromEntries(FIELDS.map((f) => [f.key, toNumber(form[f.key])]))
@@ -77,7 +78,7 @@ export default function ShopSettingsPanel({
         toast.error(
           result?.error === "INVALID_SETTINGS"
             ? "Hay valores que no son válidos"
-            : "Error guardando los ajustes"
+            : "Error al guardar los ajustes"
         );
         return;
       }

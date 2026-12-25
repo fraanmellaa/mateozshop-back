@@ -347,6 +347,8 @@ export async function listTournaments() {
           .select("id", { count: "exact", head: true })
           .eq("tournament_id", t.id),
       ]);
+      // Sin esto, un fallo de la consulta salía como «0 participantes».
+      if (entries.error) throw entries.error;
       return {
         id: t.id,
         title: t.title,

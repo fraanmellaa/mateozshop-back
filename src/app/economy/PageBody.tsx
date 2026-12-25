@@ -221,7 +221,7 @@ export default function PageBody({
         toast.error(
           result?.error === "INVALID_SETTINGS"
             ? "Hay valores que no son válidos"
-            : "Error guardando los ajustes"
+            : "No se han podido guardar los ajustes"
         );
         return;
       }
@@ -238,6 +238,7 @@ export default function PageBody({
   };
 
   const handleReset = async () => {
+    if (isResetting) return;
     setIsResetting(true);
     try {
       const response = await fetch("/api/admin/economy/monthly-reset", { method: "POST" });
@@ -316,8 +317,8 @@ export default function PageBody({
           "Caja diaria",
           "Una por día de directo, solo puntos. Pon la probabilidad de cada premio en porcentaje: entre todos tienen que sumar 100 %. Las probabilidades no se publican en la web.",
           <>
-            {list("dailyBox.tiers").map((_, i) => (
-              <div key={i} className="space-y-3 rounded-md border p-3">
+            {list("dailyBox.tiers").map((tier, i) => (
+              <div key={String((tier as { id?: unknown })?.id ?? i)} className="space-y-3 rounded-md border p-3">
                 {text(`dailyBox.tiers.${i}.label`, "Nombre")}
                 {pct(`dailyBox.tiers.${i}.weight`, "Probabilidad (%)")}
                 {num(`dailyBox.tiers.${i}.pointsMin`, "Puntos mínimos")}
@@ -441,6 +442,7 @@ export default function PageBody({
             type="button"
             variant="outline"
             onClick={() => {
+              if (!window.confirm("¿Poner los valores por defecto? Se pierde lo que hayas cambiado sin guardar (no se guarda hasta que pulses Guardar).")) return;
               setDraft(toDraft(defaults) as Draft);
               setIssues([]);
             }}
@@ -544,6 +546,7 @@ export default function PageBody({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={isResetting}
                   onClick={() => {
                     setConfirmStep(0);
                     setConfirmText("");

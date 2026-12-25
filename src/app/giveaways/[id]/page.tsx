@@ -5,6 +5,12 @@ import GiveawayDetailClient from "./GiveawayDetailClient";
 import ParticipantsList from "./ParticipantsList";
 import { requireAdminPage } from "@/app/utils/auth";
 
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Madrid",
+};
+
 export default async function GiveawayDetailPage({
   params,
 }: {
@@ -46,7 +52,7 @@ export default async function GiveawayDetailPage({
       {/* Header */}
       <div className="mb-8">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-3xl font-bold">Detalle del Sorteo</h1>
+          <h1 className="text-3xl font-bold">Detalle del sorteo</h1>
           <span
             className={`px-3 py-1 rounded-full text-sm font-medium ${
               statusColors[status as keyof typeof statusColors]
@@ -77,7 +83,7 @@ export default async function GiveawayDetailPage({
                 <div className="space-y-3">
                   <div>
                     <span className="font-medium text-muted-foreground">
-                      Costo:
+                      Coste:
                     </span>
                     <span className="ml-2">{giveaway.cost} puntos</span>
                   </div>
@@ -86,7 +92,7 @@ export default async function GiveawayDetailPage({
                       Inicio:
                     </span>
                     <span className="ml-2">
-                      {new Date(giveaway.start_at * 1000).toLocaleString()}
+                      {new Date(giveaway.start_at * 1000).toLocaleString("es-ES", DATE_FORMAT)}
                     </span>
                   </div>
                   <div>
@@ -94,7 +100,7 @@ export default async function GiveawayDetailPage({
                       Fin:
                     </span>
                     <span className="ml-2">
-                      {new Date(giveaway.end_at * 1000).toLocaleString()}
+                      {new Date(giveaway.end_at * 1000).toLocaleString("es-ES", DATE_FORMAT)}
                     </span>
                   </div>
                   <div>
@@ -155,7 +161,7 @@ export default async function GiveawayDetailPage({
                 {giveaway.winners.length > 0 && (
                   <div className="mt-6 p-4 bg-green-500/20 border border-green-500/30 rounded-lg">
                     <h3 className="font-medium text-green-400 mb-2">
-                      🎉 Ganador
+                      Ganador
                     </h3>
                     <div className="flex items-center gap-3">
                       <Image

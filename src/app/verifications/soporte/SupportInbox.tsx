@@ -35,7 +35,7 @@ type Thread = {
 const STATUS_TEXT: Record<string, string> = { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada", revoked: "Retirada" };
 
 const time = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  new Date(seconds * 1000).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
 
 /** Junta mensajes sin repetir ninguno y en orden. */
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
@@ -47,7 +47,7 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init, signal: AbortSignal.timeout(10_000) });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.success) throw new Error(data?.mensaje ?? data?.error ?? "Error");
+  if (!response.ok || !data?.success) throw new Error(data?.mensaje ?? data?.error ?? "No se ha podido completar");
   return data.data as T;
 }
 
@@ -60,12 +60,21 @@ export default function SupportInbox() {
   const [thread, setThread] = useState<Thread | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
   const lastId = useRef(0);
+  // Conversación y filtro a la vista: una respuesta que llega tarde de otra
+  // conversación (o de otro filtro) se descarta para no mezclar mensajes.
+  const currentUser = useRef<number | null>(null);
+  const currentFilter = useRef(filter);
+  useEffect(() => {
+    currentFilter.current = filter;
+  }, [filter]);
   const bottom = useRef<HTMLDivElement>(null);
 
   const loadInbox = useCallback(async () => {
     try {
       const data = await api<{ available: boolean; items: ChatInboxItem[] }>(`/api/admin/verification-chat?status=${filter}`);
+      if (currentFilter.current !== filter) return;
       setAvailable(data.available);
       setInbox(data.items);
       setOffline(false);
@@ -77,6 +86,7 @@ export default function SupportInbox() {
   const loadThread = useCallback(async (userId: number, full: boolean) => {
     try {
       const data = await api<Thread>(`/api/admin/verification-chat/${userId}?after=${full ? 0 : lastId.current}`);
+      if (currentUser.current !== userId) return;
       if (full) setThread(data);
       // Sin repetir: una lectura completa y una de «lo nuevo» pueden cruzarse.
       else if (data.messages.length) setThread((prev) => (prev ? { ...prev, messages: mergeMessages(prev.messages, data.messages), status: data.status } : prev));
@@ -109,6 +119,7 @@ export default function SupportInbox() {
   }, [thread?.messages.length]);
 
   const open = (userId: number) => {
+    currentUser.current = userId;
     setSelected(userId);
     setThread(null);
     lastId.current = 0;
@@ -117,16 +128,19 @@ export default function SupportInbox() {
 
   const send = async (body: string) => {
     if (!selected || !body.trim() || sending) return;
+    const userId = selected;
     setSending(true);
     try {
-      const message = await api<ChatMessage>(`/api/admin/verification-chat/${selected}`, {
+      const message = await api<ChatMessage>(`/api/admin/verification-chat/${userId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mensaje: body }),
       });
-      setThread((prev) => (prev ? { ...prev, messages: mergeMessages(prev.messages, [message]) } : prev));
-      lastId.current = Math.max(lastId.current, message.id);
-      setText("");
+      if (currentUser.current === userId) {
+        setThread((prev) => (prev ? { ...prev, messages: mergeMessages(prev.messages, [message]) } : prev));
+        lastId.current = Math.max(lastId.current, message.id);
+        setText("");
+      }
       void loadInbox();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se ha podido enviar");
@@ -136,18 +150,22 @@ export default function SupportInbox() {
   };
 
   const setStatus = async (status: "open" | "closed") => {
-    if (!selected) return;
+    if (!selected || changingStatus) return;
+    const userId = selected;
+    setChangingStatus(true);
     try {
-      await api(`/api/admin/verification-chat/${selected}`, {
+      await api(`/api/admin/verification-chat/${userId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      setThread((prev) => (prev ? { ...prev, status } : prev));
+      if (currentUser.current === userId) setThread((prev) => (prev ? { ...prev, status } : prev));
       toast.success(status === "closed" ? "Conversación cerrada" : "Conversación reabierta");
       void loadInbox();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se ha podido cambiar");
+    } finally {
+      setChangingStatus(false);
     }
   };
 
@@ -215,11 +233,11 @@ export default function SupportInbox() {
                 </span>
               </div>
               {thread.status === "closed" ? (
-                <Button size="sm" variant="outline" onClick={() => setStatus("open")}>
+                <Button size="sm" variant="outline" disabled={changingStatus} onClick={() => setStatus("open")}>
                   Reabrir
                 </Button>
               ) : (
-                <Button size="sm" variant="outline" onClick={() => setStatus("closed")}>
+                <Button size="sm" variant="outline" disabled={changingStatus} onClick={() => setStatus("closed")}>
                   Cerrar conversación
                 </Button>
               )}
@@ -229,7 +247,7 @@ export default function SupportInbox() {
                 {thread.requests.map((r) => (
                   <span key={r.id} className="rounded border px-2 py-1">
                     {r.casino} · {r.casino_username} · <b>{STATUS_TEXT[r.status] ?? r.status}</b>
-                    {r.note ? ` — ${r.note}` : ""}
+                    {r.note ? `: ${r.note}` : ""}
                   </span>
                 ))}
               </div>

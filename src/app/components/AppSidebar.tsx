@@ -127,10 +127,10 @@ export function AppSidebar() {
         router.push("/login");
         router.refresh();
       } else {
-        toast.error("Error al cerrar sesión");
+        toast.error("No se ha podido cerrar la sesión");
       }
     } catch (error) {
-      toast.error("Error de conexión");
+      toast.error("No se ha podido conectar. Prueba otra vez.");
       console.error("Error:", error);
     }
   };
@@ -146,7 +146,7 @@ export function AppSidebar() {
             >
               <Link href="/">
                 <span className="text-base font-semibold">
-                  MateoZShop Admin
+                  MateoZ Shop
                 </span>
               </Link>
             </SidebarMenuButton>

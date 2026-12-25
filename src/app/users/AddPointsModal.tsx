@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 interface AddPointsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (points: number) => void;
+  onConfirm: (points: number) => void | Promise<void>;
   username: string;
 }
 
@@ -31,13 +31,17 @@ export default function AddPointsModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!points || parseInt(points) <= 0) return;
+    const amount = Number(points);
+    if (!Number.isInteger(amount) || amount <= 0 || isLoading) return;
+    if (!window.confirm(`¿Dar ${amount} puntos a ${username}?`)) return;
 
     setIsLoading(true);
     try {
-      await onConfirm(parseInt(points));
-      handleClose();
+      await onConfirm(amount);
+      setPoints("");
+      onClose();
     } catch (error) {
+      // El aviso lo muestra PageBody; el modal sigue abierto para reintentar.
       console.error("Error adding points:", error);
     } finally {
       setIsLoading(false);
@@ -45,17 +49,20 @@ export default function AddPointsModal({
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setPoints("");
     onClose();
   };
+
+  const isValidAmount = Number.isInteger(Number(points)) && Number(points) > 0;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Añadir Puntos</DialogTitle>
+          <DialogTitle>Dar puntos</DialogTitle>
           <DialogDescription>
-            Añadir puntos al usuario <strong>{username}</strong>
+            Puntos que se le dan a <strong>{username}</strong>
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,7 +77,8 @@ export default function AddPointsModal({
               value={points}
               onChange={(e) => setPoints(e.target.value)}
               className="col-span-3"
-              placeholder="Ingresa la cantidad de puntos"
+              placeholder="Cantidad de puntos"
+              step="1"
               required
             />
           </div>
@@ -79,7 +87,7 @@ export default function AddPointsModal({
             <Button type="button" variant="outline" onClick={handleClose}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={isLoading || !points}>
+            <Button type="submit" disabled={isLoading || !isValidAmount}>
               {isLoading ? "Añadiendo..." : "Confirmar"}
             </Button>
           </DialogFooter>

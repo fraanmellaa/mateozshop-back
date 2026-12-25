@@ -78,7 +78,7 @@ export function DynamicTable<T = User>({
       <div className="flex items-center py-4">
         {filter && (
           <Input
-            placeholder={`Filtrar por ${filter.text} ...`}
+            placeholder={`Filtrar por ${filter.text}...`}
             value={
               (table.getColumn(filter.value)?.getFilterValue() as string) ?? ""
             }
@@ -88,7 +88,7 @@ export function DynamicTable<T = User>({
             className="max-w-sm"
           />
         )}
-        {!filter && searchPlaceholder && (
+        {!filter && searchPlaceholder && table.getAllColumns().some((column) => column.id === "email") && (
           <Input
             placeholder={searchPlaceholder}
             value={(table.getColumn("email")?.getFilterValue() as string) ?? ""}
@@ -168,7 +168,7 @@ export function DynamicTable<T = User>({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  Sin Resultados
+                  Sin resultados
                 </TableCell>
               </TableRow>
             )}
@@ -176,6 +176,11 @@ export function DynamicTable<T = User>({
         </Table>
       </div>
       <div className="flex items-center justify-end space-x-2 py-4">
+        {table.getPageCount() > 1 && (
+          <span className="text-sm text-muted-foreground">
+            Página {table.getState().pagination.pageIndex + 1} de {table.getPageCount()}
+          </span>
+        )}
         <div className="space-x-2">
           <Button
             variant="outline"
@@ -183,7 +188,7 @@ export function DynamicTable<T = User>({
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
-            Previous
+            Anterior
           </Button>
           <Button
             variant="outline"
@@ -191,7 +196,7 @@ export function DynamicTable<T = User>({
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            Next
+            Siguiente
           </Button>
         </div>
       </div>

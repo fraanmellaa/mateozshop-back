@@ -16,7 +16,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const user = await getUserByDiscordId(parsed.data.discord_id);
+  let user;
+  try {
+    user = await getUserByDiscordId(parsed.data.discord_id);
+  } catch (error) {
+    console.error("Error fetching user:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
 
   if (!user) {
     return NextResponse.json(

@@ -209,14 +209,21 @@ export async function purgeReviewedProofs(requestId?: number) {
   const { data, error } = await query;
   if (error) throw toError(error);
 
-  for (const row of data ?? []) {
-    await removeProofs([row.welcome_proof, row.deposit_proof]);
-    const { error: clearError } = await getSupabaseAdmin()
-      .from("verification_requests")
-      .update({ welcome_proof: null, deposit_proof: null })
-      .eq("id", row.id);
-    if (clearError) throw toError(clearError);
-  }
+  const rows = data ?? [];
+  if (rows.length === 0) return;
+  // Todo en lote: un borrado en el almacenamiento y un update para todas las
+  // filas (antes eran dos llamadas por solicitud). Si el borrado falla no se
+  // limpian las rutas, y se reintenta la próxima vez.
+  await removeProofs(rows.flatMap((row) => [row.welcome_proof, row.deposit_proof]));
+  const { error: clearError } = await getSupabaseAdmin()
+    .from("verification_requests")
+    .update({ welcome_proof: null, deposit_proof: null })
+    .in(
+      "id",
+      rows.map((row) => row.id)
+    )
+    .neq("status", "pending");
+  if (clearError) throw toError(clearError);
 }
 
 /** Una captura de una solicitud pendiente, para enseñarla en el panel. */
@@ -349,8 +356,11 @@ async function findRepeatedProofs(
   rows: Array<{ id: number; user_id: number; welcome_hash?: string | null; deposit_hash?: string | null }>
 ): Promise<Map<number, RepeatedProof[]>> {
   const repeated = new Map<number, RepeatedProof[]>();
-  const hashes = [...new Set(rows.flatMap((row) => [row.welcome_hash, row.deposit_hash]).filter((h): h is string => Boolean(h)))];
+  const hashes = [...new Set(rows.flatMap((row) => [row.welcome_hash, row.deposit_hash]).filter((h): h is string => typeof h === "string" && /^[0-9a-f]{64}$/i.test(h)))];
   if (hashes.length === 0) return repeated;
+  // Las huellas son SHA-256 en hex que calcula el servidor; aun así solo se
+  // meten en el filtro .or() las que tienen esa forma, para que nada pueda
+  // colar comas o paréntesis en la consulta.
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const matches: any[] = [];

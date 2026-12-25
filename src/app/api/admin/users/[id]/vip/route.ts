@@ -34,7 +34,7 @@ export async function POST(
       return NextResponse.json({ success: false, error: "INVALID_USER_ID" }, { status: 400 });
     }
 
-    const body = bodySchema.parse(await request.json());
+    const body = bodySchema.parse(await request.json().catch(() => null));
 
     const user =
       body.action === "verify"

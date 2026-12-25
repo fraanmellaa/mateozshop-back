@@ -67,20 +67,39 @@ export default function PageBody({ allOrders }: { allOrders: DecoratedOrder[] })
   const reviewCount = allOrders.filter(isPendingReview).length;
   const deliveryCount = allOrders.filter(isPendingDelivery).length;
 
-  const markDelivered = async (id: number) => {
-    const result = await updateOrderStatus(id, 1);
-    if (result.success) {
-      toast.success("Pedido marcado como entregado");
-      router.refresh();
-    } else toast.error(result.error || "Error al actualizar el pedido");
+  // Pedido con una acción en curso: evita lanzarla dos veces seguidas.
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const runOrderAction = async (
+    id: number,
+    action: () => Promise<{ success: boolean; error?: string; warning?: string }>,
+    ok: string,
+    fail: string
+  ) => {
+    if (busyId !== null) return;
+    setBusyId(id);
+    try {
+      const result = await action();
+      if (result.success) {
+        if (result.warning) toast.warning(result.warning);
+        else toast.success(ok);
+        router.refresh();
+      } else toast.error(result.error || fail);
+    } catch {
+      toast.error(fail);
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const resendCode = async (id: number) => {
-    const result = await resendOrderCode(id);
-    if (result.success) {
-      toast.success("Código reenviado");
-      router.refresh();
-    } else toast.error(result.error || "Error al reenviar el código");
+  const markDelivered = (order: DecoratedOrder) => {
+    if (!confirm(`¿Marcar el pedido #${order.id} de ${order.username} como entregado?`)) return;
+    void runOrderAction(order.id, () => updateOrderStatus(order.id, 1), "Pedido marcado como entregado", "Error al actualizar el pedido");
+  };
+
+  const resendCode = (order: DecoratedOrder) => {
+    if (!confirm(`¿Reenviar el código del pedido #${order.id} a ${order.username}?`)) return;
+    void runOrderAction(order.id, () => resendOrderCode(order.id), "Código reenviado", "Error al reenviar el código");
   };
   const searchParams = useSearchParams();
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -247,12 +266,13 @@ export default function PageBody({ allOrders }: { allOrders: DecoratedOrder[] })
         const date = new Date(row.getValue("created_at"));
         return (
           <div className="text-left">
-            {date.toLocaleDateString("es-ES", {
+            {date.toLocaleString("es-ES", {
               year: "numeric",
               month: "short",
               day: "numeric",
               hour: "2-digit",
               minute: "2-digit",
+              timeZone: "Europe/Madrid",
             })}
           </div>
         );
@@ -276,7 +296,10 @@ export default function PageBody({ allOrders }: { allOrders: DecoratedOrder[] })
               <DropdownMenuLabel>Acciones</DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() =>
-                  navigator.clipboard.writeText(order.id.toString())
+                  navigator.clipboard
+                    .writeText(order.id.toString())
+                    .then(() => toast.success("ID copiado"))
+                    .catch(() => toast.error("No se ha podido copiar"))
                 }
               >
                 Copiar ID del pedido
@@ -304,12 +327,12 @@ export default function PageBody({ allOrders }: { allOrders: DecoratedOrder[] })
                 </>
               )}
               {isPendingDelivery(order) && (
-                <DropdownMenuItem onClick={() => markDelivered(order.id)}>
+                <DropdownMenuItem disabled={busyId !== null} onClick={() => markDelivered(order)}>
                   Marcar como entregado
                 </DropdownMenuItem>
               )}
               {order.has_code && order.status !== 2 && !isPendingReview(order) && (
-                <DropdownMenuItem onClick={() => resendCode(order.id)}>
+                <DropdownMenuItem disabled={busyId !== null} onClick={() => resendCode(order)}>
                   Reenviar código por email
                 </DropdownMenuItem>
               )}

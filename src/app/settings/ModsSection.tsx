@@ -113,12 +113,17 @@ export default function ModsSection({ available, mods }: { available: boolean; m
                   size="sm"
                   variant={mod.activo ? "destructive" : "outline"}
                   disabled={busy}
-                  onClick={() =>
-                    run(
+                  onClick={() => {
+                    if (
+                      mod.activo &&
+                      !confirm(`¿Desactivar a ${mod.usuario}? Dejará de poder entrar al panel del directo al momento.`)
+                    )
+                      return;
+                    void run(
                       () => send(`/api/admin/mods/${mod.id}`, "PATCH", { activo: !mod.activo }),
                       mod.activo ? "Mod desactivado" : "Mod activado"
-                    )
-                  }
+                    );
+                  }}
                 >
                   {mod.activo ? "Desactivar" : "Activar"}
                 </Button>

@@ -364,6 +364,13 @@ async function getStreamerToken(row: ConnectionRow): Promise<string> {
     });
     return tokens.access_token;
   } catch (error) {
+    // Otra instancia puede haber renovado a la vez (Kick invalida el refresh
+    // token usado): si en la base ya hay un token nuevo y vigente, se usa ese
+    // en vez de marcar la conexión como rota.
+    const latest = await getRow(row.platform).catch(() => null);
+    if (latest && latest.access_token !== row.access_token && (!latest.expires_at || latest.expires_at > now())) {
+      return latest.access_token;
+    }
     await patchRow(row.platform, { last_error: `No se pudo renovar el token: ${errorText(error)}` });
     throw error;
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { Prediction } from "../utils/predictions";
+import { fromDateTimeLocal, toDateTimeLocal } from "../utils/datetime";
 
 interface Props {
   isOpen: boolean;
@@ -25,15 +27,12 @@ interface Props {
 
 // Segundos Unix <-> valor de <input type="datetime-local"> (hora local del navegador).
 function toLocalInput(seconds: number | null) {
-  if (!seconds) return "";
-  const d = new Date(seconds * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return seconds ? toDateTimeLocal(seconds) : "";
 }
 function fromLocalInput(value: string): number | null {
   if (!value) return null;
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : Math.floor(ms / 1000);
+  const seconds = fromDateTimeLocal(value);
+  return Number.isNaN(seconds) ? null : seconds;
 }
 
 export default function PredictionModal(props: Props) {
@@ -63,7 +62,11 @@ function PredictionModalInner({ isOpen, prediction, onClose, onSuccess }: Props)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (oddsInvalid) return;
+    if (oddsInvalid || isLoading) return;
+    if (!form.title.trim()) {
+      toast.error("Pon un título.");
+      return;
+    }
     setIsLoading(true);
     try {
       const response = await fetch(
@@ -72,7 +75,7 @@ function PredictionModalInner({ isOpen, prediction, onClose, onSuccess }: Props)
           method: prediction ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: form.title,
+            title: form.title.trim(),
             body: form.body,
             sport: form.sport,
             league: form.league,
@@ -83,21 +86,23 @@ function PredictionModalInner({ isOpen, prediction, onClose, onSuccess }: Props)
           }),
         }
       );
-      if (response.ok) onSuccess();
-      else {
+      if (response.ok) {
+        toast.success(prediction ? "Pronóstico guardado" : "Pronóstico creado");
+        onSuccess();
+      } else {
         const error = await response.json().catch(() => null);
-        alert(`Error: ${error?.error ?? "No se pudo guardar"}`);
+        toast.error(`No se ha guardado: ${error?.error ?? "error desconocido"}`);
       }
     } catch (error) {
       console.error("Error saving prediction:", error);
-      alert("Error al guardar el pronóstico");
+      toast.error("No se ha guardado el pronóstico: error de conexión");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !isLoading && onClose()}>
       <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{prediction ? "Editar pronóstico" : "Nuevo pronóstico"}</DialogTitle>
@@ -207,11 +212,11 @@ function PredictionModalInner({ isOpen, prediction, onClose, onSuccess }: Props)
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={isLoading} onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={isLoading || oddsInvalid}>
-              {isLoading ? "Guardando..." : "Guardar"}
+            <Button type="submit" disabled={isLoading || oddsInvalid || !form.title.trim()}>
+              {isLoading ? "Guardando…" : "Guardar"}
             </Button>
           </DialogFooter>
         </form>

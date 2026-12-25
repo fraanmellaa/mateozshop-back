@@ -401,7 +401,8 @@ export async function saveTikTokConnection(params: {
   const { data: created, error } = await supabase
     .from("user_tiktok_accounts")
     .upsert(payload, { onConflict: "user_id" })
-    .select("*");
+    // Sin los tokens: nadie necesita que vuelvan, y así no pueden acabar en una respuesta.
+    .select("id, user_id, open_id, display_name, username, avatar_url, needs_relink, created_at, updated_at");
 
   if (error) {
     // Carrera con otra vinculación de la misma cuenta de TikTok.
@@ -1081,11 +1082,13 @@ export async function revokeTikTokAccess(token: string) {
       "Cache-Control": "no-cache",
     },
     body,
+    cache: "no-store",
+    signal: AbortSignal.timeout(TIKTOK_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || "TIKTOK_REVOKE_ERROR");
+    // El cuerpo de TikTok puede repetir datos de la petición: solo el estado.
+    throw new Error(`TIKTOK_REVOKE_ERROR (${response.status})`);
   }
 }
 

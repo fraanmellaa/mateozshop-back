@@ -28,18 +28,18 @@ export default function LoginPage() {
         body: JSON.stringify({ username, password }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (response.ok) {
-        toast.success("Inicio de sesión exitoso");
+        toast.success("Sesión iniciada");
         // Un mod va directo al panel del directo; el admin, al inicio.
         router.push(data.redirect === "/directo" ? "/directo" : "/");
         router.refresh();
       } else {
-        toast.error(data.error || "Error en el inicio de sesión");
+        toast.error(data.error || "Usuario o contraseña incorrectos");
       }
     } catch (error) {
-      toast.error("Error de conexión");
+      toast.error("No se ha podido conectar. Prueba otra vez.");
       console.error("Error:", error);
     } finally {
       setIsLoading(false);
@@ -58,10 +58,10 @@ export default function LoginPage() {
               </div>
             </div>
             <h1 className="text-2xl font-bold text-foreground">
-              Panel de Administración
+              Panel de administración
             </h1>
             <p className="text-muted-foreground mt-2">
-              Accede a MateoZ Shop Admin
+              Entra con tu usuario del panel
             </p>
           </div>
 
@@ -116,14 +116,14 @@ export default function LoginPage() {
               className="w-full h-12"
               disabled={isLoading || !username || !password}
             >
-              {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}
+              {isLoading ? "Entrando..." : "Iniciar sesión"}
             </Button>
           </form>
 
           {/* Footer */}
           <div className="mt-8 text-center">
             <p className="text-sm text-muted-foreground">
-              Sistema de administración de MateoZ Shop
+              MateoZ Shop
             </p>
           </div>
         </div>

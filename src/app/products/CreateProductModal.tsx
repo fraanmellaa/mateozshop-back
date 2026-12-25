@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
 import { PRODUCT_CATEGORIES } from "@/app/utils/products/categories";
 import { PRODUCT_CURRENCIES } from "@/app/utils/products/currency";
 import { PRODUCT_IMAGE_HELP, PRODUCT_IMAGE_PATTERN } from "@/app/utils/products/image";
@@ -35,6 +36,21 @@ const EMPTY_FORM = {
   codesText: "",
 };
 
+/** Comprobación rápida antes de enviar; el servidor vuelve a validarlo todo. */
+function validateForm(form: typeof EMPTY_FORM): string | null {
+  if (!form.name.trim()) return "Pon un nombre al premio";
+  if (!form.description.trim()) return "Pon una descripción";
+  const price = Number(form.price);
+  if (!Number.isInteger(price) || price < 1) return "El precio de salida tiene que ser un número entero de 1 o más";
+  const stock = Number(form.stock);
+  if (!Number.isInteger(stock) || stock < 1) return "El stock tiene que ser un número entero de 1 o más";
+  if (form.value_eur !== "") {
+    const value = Number(form.value_eur);
+    if (!Number.isFinite(value) || value < 0) return "El valor en € no puede ser negativo";
+  }
+  return null;
+}
+
 export default function CreateProductModal({
   isOpen,
   onClose,
@@ -49,6 +65,12 @@ export default function CreateProductModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    const invalid = validateForm(formData);
+    if (invalid) {
+      toast.error(invalid);
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -84,20 +106,22 @@ export default function CreateProductModal({
 
       if (response.ok) {
         setFormData(EMPTY_FORM);
+        toast.success("Premio creado");
         onSuccess();
       } else {
-        const err = await response.json();
-        alert(err.error || "Error creando producto");
+        const err = await response.json().catch(() => ({}));
+        toast.error(err.error || "Error al crear el premio");
       }
     } catch (error) {
       console.error("Error creating product:", error);
-      alert("Error creando producto");
+      toast.error("Error al crear el premio");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setFormData(EMPTY_FORM);
     onClose();
   };
@@ -106,7 +130,7 @@ export default function CreateProductModal({
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>Crear Premio</DialogTitle>
+          <DialogTitle>Crear premio</DialogTitle>
           <DialogDescription>
             El premio espera sin fecha de cierre hasta que alguien puje; la primera
             puja pone en marcha la cuenta atrás.
@@ -298,7 +322,7 @@ export default function CreateProductModal({
           )}
 
           <DialogFooter>
-            <Button variant="outline" type="button" onClick={handleClose}>
+            <Button variant="outline" type="button" onClick={handleClose} disabled={isLoading}>
               Cancelar
             </Button>
             <Button type="submit" disabled={isLoading}>

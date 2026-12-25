@@ -102,7 +102,7 @@ export async function getGiveaways(): Promise<DecoratedGiveaway[]> {
       drawn_at: giveaway.drawn_at ?? null,
       participants_count: participantsCountByGiveaway.get(giveaway.id) || 0,
       status,
-      created_at: new Date(giveaway.start_at * 1000).toLocaleDateString("es-ES"),
+      created_at: new Date(giveaway.start_at * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" }),
     };
   });
 }
@@ -269,6 +269,21 @@ export async function deleteGiveaway(id: number) {
       .update({ is_closed: true })
       .eq("id", id);
     if (closeError) throw closeError;
+
+    // Ya cerrado, el sorteo no puede adjudicarse (lottery.ts exige
+    // is_closed = false). Si se adjudicó entre la primera lectura y el cierre
+    // (cron o cierre mensual), ya tiene ganador y NO se devuelve nada.
+    const { data: afterClose, error: afterCloseError } = await supabase
+      .from("giveaways")
+      .select("winner")
+      .eq("id", id)
+      .limit(1);
+    if (afterCloseError) throw afterCloseError;
+    if (afterClose?.[0]?.winner != null) {
+      const { error } = await supabase.from("giveaways").delete().eq("id", id);
+      if (error) throw error;
+      return;
+    }
 
     // Todas las entradas: Supabase corta cada select a 1000 filas y, sin
     // paginar, los tickets de más allá no se devolvían (y el borrado en cascada

@@ -22,12 +22,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import AddPointsModal from "./AddPointsModal";
 import RemovePointsModal from "./RemovePointsModal";
 import ResetPointsModal from "./ResetPointsModal";
 
 function dateTitle(ts: number | null) {
-  return ts ? `Desde ${new Date(ts * 1000).toLocaleString("es-ES")}` : undefined;
+  return ts ? `Desde ${new Date(ts * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })}` : undefined;
 }
 
 export default function PageBody({ users }: { users: User[] }) {
@@ -57,10 +58,12 @@ export default function PageBody({ users }: { users: User[] }) {
         throw new Error("ADD_POINTS_FAILED");
       }
 
+      toast.success("Puntos añadidos");
       router.refresh();
     } catch (error) {
       console.error("Error adding points:", error);
-      alert("Error al añadir puntos");
+      toast.error("No se han podido añadir los puntos");
+      throw error;
     }
   };
 
@@ -84,14 +87,16 @@ export default function PageBody({ users }: { users: User[] }) {
         throw new Error("REMOVE_POINTS_FAILED");
       }
 
+      toast.success("Puntos quitados");
       router.refresh();
     } catch (error) {
       console.error("Error removing points:", error);
-      alert(
+      toast.error(
         error instanceof Error && error.message === "INSUFFICIENT_POINTS"
-          ? "No puedes quitar más puntos de los disponibles"
-          : "Error al quitar puntos"
+          ? "No puedes quitar más puntos de los que tiene"
+          : "No se han podido quitar los puntos"
       );
+      throw error;
     }
   };
 
@@ -111,10 +116,12 @@ export default function PageBody({ users }: { users: User[] }) {
         throw new Error("RESET_POINTS_FAILED");
       }
 
+      toast.success("Puntos reiniciados");
       router.refresh();
     } catch (error) {
       console.error("Error resetting points:", error);
-      alert("Error al resetear puntos");
+      toast.error("No se han podido reiniciar los puntos");
+      throw error;
     }
   };
 
@@ -128,19 +135,19 @@ export default function PageBody({ users }: { users: User[] }) {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        alert(
+        toast.error(
           result?.error === "VIP_UNAVAILABLE"
             ? result.message
             : result?.error === "INSUFFICIENT_POINTS"
               ? "No tiene tantos puntos VIP"
-              : "Error al actualizar los puntos VIP"
+              : "No se han podido actualizar los puntos VIP"
         );
         return;
       }
       router.refresh();
     } catch (error) {
       console.error("Error updating VIP:", error);
-      alert("Error al actualizar los puntos VIP");
+      toast.error("No se han podido actualizar los puntos VIP");
     }
   };
 
@@ -161,9 +168,14 @@ export default function PageBody({ users }: { users: User[] }) {
     if (text === null) return;
     const amount = Number(text.trim());
     if (!Number.isInteger(amount) || amount <= 0) {
-      alert("Escribe un número entero mayor que 0");
+      toast.error("Escribe un número entero mayor que 0");
       return;
     }
+    const confirmText =
+      action === "add"
+        ? `¿Dar ${amount} puntos VIP a ${user.username}?`
+        : `¿Quitar ${amount} puntos VIP a ${user.username}?`;
+    if (!window.confirm(confirmText)) return;
     void postVip(user, { action, amount });
   };
 
@@ -189,7 +201,7 @@ export default function PageBody({ users }: { users: User[] }) {
       router.refresh();
     } catch (error) {
       console.error("Error toggling user ban:", error);
-      alert("Error al actualizar el estado de baneo");
+      toast.error("No se ha podido cambiar el baneo");
     }
   };
 
@@ -214,7 +226,7 @@ export default function PageBody({ users }: { users: User[] }) {
       router.refresh();
     } catch (error) {
       console.error("Error unlinking Twitch account:", error);
-      alert("Error al desvincular la cuenta de Twitch");
+      toast.error("No se ha podido desvincular la cuenta de Twitch");
     }
   };
 
@@ -251,7 +263,7 @@ export default function PageBody({ users }: { users: User[] }) {
     {
       accessorKey: "username",
 
-      header: () => <div className="text-left">Username</div>,
+      header: () => <div className="text-left">Usuario</div>,
       cell: ({ row }) => (
         <div className="text-left">{row.getValue("username")}</div>
       ),
@@ -348,7 +360,7 @@ export default function PageBody({ users }: { users: User[] }) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Open menu</span>
+                <span className="sr-only">Abrir menú</span>
                 <MoreHorizontal />
               </Button>
             </DropdownMenuTrigger>
@@ -366,14 +378,14 @@ export default function PageBody({ users }: { users: User[] }) {
                   navigator.clipboard.writeText(user.email.toString())
                 }
               >
-                Copiar EMAIL
+                Copiar email
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() =>
                   navigator.clipboard.writeText(user.username.toString())
                 }
               >
-                Copiar USUARIO
+                Copiar usuario
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -381,28 +393,28 @@ export default function PageBody({ users }: { users: User[] }) {
                 className="flex items-center"
               >
                 <Eye className="mr-2 h-4 w-4" />
-                Ver Usuario
+                Ver usuario
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => openAddPointsModal(user)}
                 className="flex items-center text-green-300"
               >
                 <Plus className="mr-2 h-4 w-4" />
-                Dar Puntos
+                Dar puntos
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => openRemovePointsModal(user)}
                 className="flex items-center text-yellow-300"
               >
                 <Minus className="mr-2 h-4 w-4" />
-                Quitar Puntos
+                Quitar puntos
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => openResetPointsModal(user)}
                 className="flex items-center text-red-300"
               >
                 <RotateCcw className="mr-2 h-4 w-4" />
-                Resetear Puntos
+                Reiniciar puntos
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -416,14 +428,14 @@ export default function PageBody({ users }: { users: User[] }) {
                 className="flex items-center text-violet-300"
               >
                 <Plus className="mr-2 h-4 w-4" />
-                Dar Puntos VIP
+                Dar puntos VIP
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => handleVipAmount(user, "remove")}
                 className="flex items-center text-violet-300"
               >
                 <Minus className="mr-2 h-4 w-4" />
-                Quitar Puntos VIP
+                Quitar puntos VIP
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               {user.twitch_id && (
@@ -440,7 +452,7 @@ export default function PageBody({ users }: { users: User[] }) {
                   user.is_banned ? "text-emerald-300" : "text-red-300"
                 }`}
               >
-                {user.is_banned ? "Desbanear Usuario" : "Banear Usuario"}
+                {user.is_banned ? "Desbanear" : "Banear"}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

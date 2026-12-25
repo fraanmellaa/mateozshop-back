@@ -22,7 +22,10 @@ export async function PUT(
   try {
     const { id: idParam } = await params;
     const id = parseInt(idParam);
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Cuerpo de la petición inválido" }, { status: 400 });
+    }
     const {
       title,
       image,
@@ -38,6 +41,15 @@ export async function PUT(
     if (isNaN(id)) {
       return NextResponse.json(
         { error: "ID de sorteo inválido" },
+        { status: 400 }
+      );
+    }
+
+    const isStringList = (value: unknown) =>
+      Array.isArray(value) && value.every((item) => typeof item === "string");
+    if ((codes !== undefined && !isStringList(codes)) || (used_codes !== undefined && !isStringList(used_codes))) {
+      return NextResponse.json(
+        { error: "Los códigos deben ser una lista de textos" },
         { status: 400 }
       );
     }

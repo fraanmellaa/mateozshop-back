@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -30,7 +30,11 @@ const STATUS: Record<string, { text: string; color: string }> = {
 };
 
 const formatDate = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+  new Date(seconds * 1000).toLocaleString("es-ES", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "Europe/Madrid",
+  });
 
 const PLACES = [1, 2, 3];
 
@@ -43,11 +47,29 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
   const [isCreating, setIsCreating] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [detailError, setDetailError] = useState(false);
+  const [closingId, setClosingId] = useState<number | null>(null);
+  // Torneo cuyo ranking se está pidiendo: descarta respuestas de otro que se abrió antes.
+  const detailFor = useRef<number | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!start || !end) {
       toast.error("Indica las fechas de inicio y fin");
+      return;
+    }
+    if (!title.trim()) {
+      toast.error("Ponle un título al torneo");
+      return;
+    }
+    const startAt = fromDateTimeLocal(start);
+    const endAt = fromDateTimeLocal(end);
+    if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) {
+      toast.error("Las fechas no son válidas");
+      return;
+    }
+    if (endAt <= startAt) {
+      toast.error("La fecha de fin tiene que ser posterior a la de inicio");
       return;
     }
 
@@ -62,9 +84,9 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
         headers: { "Content-Type": "application/json" },
         // datetime-local es hora local del navegador: fromDateTimeLocal la pasa bien a segundos Unix.
         body: JSON.stringify({
-          title,
-          startAt: fromDateTimeLocal(start),
-          endAt: fromDateTimeLocal(end),
+          title: title.trim(),
+          startAt,
+          endAt,
           prizes,
         }),
       });
@@ -87,29 +109,53 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
     }
   };
 
-  const handleClose = async (id: number) => {
-    if (!confirm("¿Cerrar el torneo ahora? Se fijan los ganadores y nadie podrá tirar más.")) return;
-    const response = await fetch(`/api/admin/tournaments/${id}/close`, { method: "POST" });
-    if (!response.ok) {
-      toast.error("No se ha podido cerrar el torneo");
-      return;
+  const handleClose = async (t: AdminTournament) => {
+    if (closingId !== null) return;
+    if (!confirm(`¿Cerrar «${t.title}» ahora? Se fijan los ganadores y nadie podrá tirar más.`)) return;
+    setClosingId(t.id);
+    try {
+      const response = await fetch(`/api/admin/tournaments/${t.id}/close`, { method: "POST" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        toast.error(result?.message || "No se ha podido cerrar el torneo");
+        return;
+      }
+      toast.success("Torneo cerrado");
+      setOpenId(null);
+      router.refresh();
+    } catch (error) {
+      console.error("Error closing tournament:", error);
+      toast.error("Error de conexión");
+    } finally {
+      setClosingId(null);
     }
-    toast.success("Torneo cerrado");
-    setOpenId(null);
-    router.refresh();
   };
 
   const toggleDetail = async (id: number) => {
     if (openId === id) {
       setOpenId(null);
+      detailFor.current = null;
       return;
     }
     setOpenId(id);
     setDetail(null);
-    const response = await fetch(`/api/admin/tournaments/${id}`);
-    const result = await response.json().catch(() => null);
-    if (response.ok && result?.data) setDetail(result.data as Detail);
-    else toast.error("No se ha podido cargar el ranking");
+    setDetailError(false);
+    detailFor.current = id;
+    try {
+      const response = await fetch(`/api/admin/tournaments/${id}`);
+      const result = await response.json().catch(() => null);
+      if (detailFor.current !== id) return;
+      if (response.ok && result?.data) setDetail(result.data as Detail);
+      else {
+        setDetailError(true);
+        toast.error("No se ha podido cargar el ranking");
+      }
+    } catch (error) {
+      console.error("Error loading tournament:", error);
+      if (detailFor.current !== id) return;
+      setDetailError(true);
+      toast.error("Error de conexión");
+    }
   };
 
   return (
@@ -173,8 +219,13 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
                     {openId === t.id ? "Ocultar" : "Ranking y ganadores"}
                   </Button>
                   {!t.closed && (
-                    <Button variant="destructive" size="sm" onClick={() => handleClose(t.id)}>
-                      Cerrar ahora
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={closingId !== null}
+                      onClick={() => handleClose(t)}
+                    >
+                      {closingId === t.id ? "Cerrando..." : "Cerrar ahora"}
                     </Button>
                   )}
                 </div>
@@ -185,7 +236,7 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
                   <li key={p.position}>
                     {p.position}.º {p.reward}
                     {p.winner && (
-                      <span className="text-muted-foreground"> — ganador: {p.winner.username} ({p.winner.chips} fichas)</span>
+                      <span className="text-muted-foreground"> · ganador: {p.winner.username} ({p.winner.chips} fichas)</span>
                     )}
                   </li>
                 ))}
@@ -193,7 +244,9 @@ export default function PageBody({ tournaments }: { tournaments: AdminTournament
 
               {openId === t.id && (
                 <div className="mt-3 border-t pt-3 text-sm">
-                  {!detail ? (
+                  {detailError ? (
+                    <p className="text-destructive">No se ha podido cargar el ranking.</p>
+                  ) : !detail ? (
                     <p className="text-muted-foreground">Cargando ranking...</p>
                   ) : detail.ranking.length === 0 ? (
                     <p className="text-muted-foreground">Nadie ha tirado todavía.</p>

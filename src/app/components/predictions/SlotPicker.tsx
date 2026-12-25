@@ -34,16 +34,23 @@ export default function SlotPicker({
 }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [search, setSearch] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     fetch("/api/admin/slots")
-      .then((response) => response.json())
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.success) throw new Error(payload?.error ?? "Error");
+        return payload;
+      })
       .then((payload) => {
         if (!cancelled) setSlots(((payload?.data?.items ?? []) as Slot[]).filter((slot) => slot.isActive));
       })
       .catch(() => {
-        if (!cancelled) setSlots([]);
+        if (cancelled) return;
+        setLoadFailed(true);
+        setSlots([]);
       });
     return () => {
       cancelled = true;
@@ -56,6 +63,15 @@ export default function SlotPicker({
     if (!slots || !text) return [];
     return slots.filter((slot) => `${slot.name} ${slot.provider}`.toLowerCase().includes(text)).slice(0, 8);
   }, [slots, search]);
+
+  if (loadFailed) {
+    return (
+      <div className="grid gap-1.5">
+        <Label>Bono (opcional)</Label>
+        <p className="text-xs text-red-400">No se han podido cargar los slots. Recarga la página para elegir uno.</p>
+      </div>
+    );
+  }
 
   if (slots !== null && slots.length === 0) {
     return (

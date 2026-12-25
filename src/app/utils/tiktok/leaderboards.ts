@@ -977,18 +977,29 @@ export async function disqualifyAndReallocateTikTokLeaderboardResult(params: {
 
   // Solo es un reajuste de premios si el descalificado ocupaba puesto premiado.
   if (newlyDisqualified && current.reward && current.status !== "substitute") {
-    const board = await getLeaderboardRow(current.leaderboard_id);
-    if (board) {
-      const { error: boardError } = await supabase
+    // Suma condicionada al valor leído: si otra descalificación lo cambió a la
+    // vez, se vuelve a leer y se reintenta (antes una de las dos se perdía).
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const board = await getLeaderboardRow(current.leaderboard_id);
+      if (!board) break;
+
+      const previousCount = board.reallocation_count || 0;
+      let update = supabase
         .from("tiktok_leaderboards")
         .update({
           has_reallocation: true,
-          reallocation_count: (board.reallocation_count || 0) + 1,
+          reallocation_count: previousCount + 1,
           updated_at: now,
         })
         .eq("id", board.id);
+      update =
+        board.reallocation_count === null || board.reallocation_count === undefined
+          ? update.is("reallocation_count", null)
+          : update.eq("reallocation_count", board.reallocation_count);
 
+      const { data: bumped, error: boardError } = await update.select("id");
       if (boardError) throw boardError;
+      if (bumped?.[0]) break;
     }
   }
 }

@@ -15,7 +15,7 @@ const poppins = Poppins({
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "MateoZ Shop - Admin Dashboard",
+  title: "MateoZ Shop · Panel",
   // El panel no es para buscadores: ninguna página se indexa ni se sigue.
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 interface RemovePointsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (points: number) => void;
+  onConfirm: (points: number) => void | Promise<void>;
   username: string;
   currentPoints: number;
 }
@@ -33,13 +33,16 @@ export default function RemovePointsModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!points || parseInt(points) <= 0) return;
+    if (!isValidAmount || isLoading) return;
+    if (!window.confirm(`¿Quitar ${pointsToRemove} puntos a ${username}?`)) return;
 
     setIsLoading(true);
     try {
-      await onConfirm(parseInt(points));
-      handleClose();
+      await onConfirm(pointsToRemove);
+      setPoints("");
+      onClose();
     } catch (error) {
+      // El aviso lo muestra PageBody; el modal sigue abierto para reintentar.
       console.error("Error removing points:", error);
     } finally {
       setIsLoading(false);
@@ -47,21 +50,23 @@ export default function RemovePointsModal({
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setPoints("");
     onClose();
   };
 
   const maxPoints = currentPoints;
-  const pointsToRemove = parseInt(points) || 0;
-  const isValidAmount = pointsToRemove > 0 && pointsToRemove <= maxPoints;
+  const pointsToRemove = Number(points);
+  const isValidAmount =
+    Number.isInteger(pointsToRemove) && pointsToRemove > 0 && pointsToRemove <= maxPoints;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Quitar Puntos</DialogTitle>
+          <DialogTitle>Quitar puntos</DialogTitle>
           <DialogDescription>
-            Quitar puntos al usuario <strong>{username}</strong>
+            Puntos que se le quitan a <strong>{username}</strong>
             <br />
             <span className="text-sm text-muted-foreground">
               Puntos actuales: {currentPoints}
@@ -81,7 +86,8 @@ export default function RemovePointsModal({
               value={points}
               onChange={(e) => setPoints(e.target.value)}
               className="col-span-3"
-              placeholder="Ingresa la cantidad de puntos"
+              placeholder="Cantidad de puntos"
+              step="1"
               required
             />
           </div>
@@ -90,7 +96,7 @@ export default function RemovePointsModal({
             <div className="text-sm text-red-500">
               {pointsToRemove > maxPoints
                 ? `No se pueden quitar más de ${maxPoints} puntos`
-                : "Ingresa una cantidad válida"}
+                : "Escribe un número entero mayor que 0"}
             </div>
           )}
 

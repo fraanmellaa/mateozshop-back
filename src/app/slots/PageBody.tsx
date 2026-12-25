@@ -108,7 +108,7 @@ export default function PageBody({ initial }: { initial: { available: boolean; i
         <div className="flex gap-2">
           <Input
             className="w-56"
-            placeholder="Buscar por nombre"
+            placeholder="Buscar por nombre o proveedor"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -177,7 +177,7 @@ export default function PageBody({ initial }: { initial: { available: boolean; i
             ) : (
               <TableRow>
                 <TableCell colSpan={5} className="h-24 text-center">
-                  {initial.items.length ? "Ningún slot con ese nombre." : "Todavía no hay slots."}
+                  {initial.items.length ? "Ningún slot coincide con la búsqueda." : "Todavía no hay slots."}
                 </TableCell>
               </TableRow>
             )}
@@ -251,7 +251,7 @@ function SlotDialog({
             disabled={busy || uploading || !name.trim()}
             onClick={() => onSave({ name: name.trim(), provider: provider.trim(), imageUrl: imageUrl || null, isActive })}
           >
-            Guardar
+            {busy ? "Guardando..." : "Guardar"}
           </Button>
         </DialogFooter>
       </DialogContent>

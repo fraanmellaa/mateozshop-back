@@ -221,10 +221,19 @@ export const performGiveawayLottery = async (giveawayId: number, options: { forc
         .filter(Boolean)
         .join(" ");
 
+      // Se releen los comentarios justo antes de escribir: los leídos al
+      // principio pueden haberse quedado viejos (un comentario del admin
+      // mientras se enviaba el email se perdería).
+      const { data: freshRows, error: freshError } = await supabase
+        .from("giveaways")
+        .select("comments")
+        .eq("id", giveawayId)
+        .limit(1);
+      const currentComments = freshError ? giveaway.comments : freshRows?.[0]?.comments;
       const { error: commentError } = await supabase
         .from("giveaways")
         .update({
-          comments: [...(giveaway.comments || []), { created_at: now, message }],
+          comments: [...(Array.isArray(currentComments) ? currentComments : []), { created_at: now, message }],
         })
         .eq("id", giveawayId);
       if (commentError) {

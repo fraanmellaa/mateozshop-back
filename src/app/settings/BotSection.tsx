@@ -28,6 +28,13 @@ export default function BotSection({
   const [busy, setBusy] = useState(false);
 
   const disconnect = async (bot: BotStatus) => {
+    if (busy) return;
+    if (
+      !confirm(
+        `¿Desconectar el bot de ${NAMES[bot.plataforma]}? Se borra su permiso y dejará de escribir en ese chat hasta que lo vuelvas a conectar.`
+      )
+    )
+      return;
     setBusy(true);
     try {
       const response = await fetch(`/api/admin/chat-bot/${bot.plataforma}`, { method: "DELETE" });

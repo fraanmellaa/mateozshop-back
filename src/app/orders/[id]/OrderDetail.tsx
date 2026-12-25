@@ -26,6 +26,15 @@ import {
 import { toast } from "sonner";
 import { panelImageSrc } from "@/app/utils/products/image";
 
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Madrid",
+};
+
 interface OrderDetailProps {
   order: OrderDetailType;
 }
@@ -52,7 +61,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         ? "Intercambio de Steam"
         : "Mensaje privado";
 
-  const handleStatusChange = async (newStatus: number) => {
+  const handleStatusChange = async (newStatus: number): Promise<boolean> => {
     try {
       const result = await updateOrderStatus(currentOrder.id, newStatus);
       if (result.success) {
@@ -63,38 +72,46 @@ export default function OrderDetail({ order }: OrderDetailProps) {
           toast.success(
             newStatus === 2
               ? "Pedido cancelado y puntos devueltos al usuario"
-              : "Estado del pedido actualizado correctamente"
+              : "Estado del pedido actualizado"
           );
         }
         router.refresh();
-      } else {
-        toast.error(result.error || "Error al actualizar el estado");
+        return true;
       }
+      toast.error(result.error || "Error al actualizar el estado");
+      return false;
     } catch {
       toast.error("Error al actualizar el estado del pedido");
+      return false;
     }
   };
 
-  const handleSendEmail = async (subject: string, message: string) => {
+  const handleSendEmail = async (subject: string, message: string): Promise<boolean> => {
     try {
       const result = await sendOrderEmail(currentOrder.id, subject, message);
       if (result.success) {
-        toast.success("Email enviado correctamente");
-      } else {
-        toast.error(result.error || "Error al enviar el email");
+        toast.success("Email enviado");
+        return true;
       }
+      toast.error(result.error || "Error al enviar el email");
+      return false;
     } catch {
       toast.error("Error al enviar el email");
+      return false;
     }
   };
 
   const handleResendCode = async () => {
+    if (isResendingCode) return;
+    if (!confirm(`¿Reenviar el código a ${currentOrder.user.email}?`)) return;
     setIsResendingCode(true);
     try {
       const result = await resendOrderCode(currentOrder.id);
       if (result.success) {
         setCurrentOrder({ ...currentOrder, code_email_sent: true });
-        toast.success("Código reenviado correctamente");
+        toast.success("Código reenviado");
+        // Si el pedido seguía pendiente, el servidor lo marca entregado.
+        router.refresh();
       } else {
         toast.error(result.error || "Error al reenviar el código");
       }
@@ -111,19 +128,19 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         return {
           text: "Pendiente",
           color: "bg-yellow-500/20 text-yellow-300 border-yellow-500/30",
-          description: "El pedido está pendiente de procesamiento",
+          description: "El pedido está pendiente de entregar",
         };
       case 1:
         return {
           text: "Completada",
           color: "bg-green-500/20 text-green-300 border-green-500/30",
-          description: "El pedido ha sido completado exitosamente",
+          description: "El pedido está entregado",
         };
       case 2:
         return {
           text: "Cancelada",
           color: "bg-red-500/20 text-red-300 border-red-500/30",
-          description: "El pedido ha sido cancelado",
+          description: "El pedido está cancelado",
         };
       default:
         return {
@@ -163,14 +180,14 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         <div className="flex items-center gap-2 mb-4">
           <Package className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Información del Pedido
+            Información del pedido
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="text-sm font-medium text-muted-foreground">
-              ID del Pedido
+              ID del pedido
             </label>
             <p className="text-lg font-mono text-foreground">
               #{currentOrder.id}
@@ -178,16 +195,10 @@ export default function OrderDetail({ order }: OrderDetailProps) {
           </div>
           <div>
             <label className="text-sm font-medium text-muted-foreground">
-              Fecha de Creación
+              Fecha de creación
             </label>
             <p className="text-lg text-foreground">
-              {orderDate.toLocaleDateString("es-ES", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              {orderDate.toLocaleString("es-ES", DATE_FORMAT)}
             </p>
           </div>
           <div>
@@ -212,7 +223,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         <div className="flex items-center gap-2 mb-4">
           <User className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Información del Usuario
+            Información del usuario
           </h2>
         </div>
 
@@ -227,7 +238,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
           <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium text-muted-foreground">
-                Nombre de Usuario
+                Nombre de usuario
               </label>
               <p className="text-lg text-foreground">
                 {currentOrder.user.username}
@@ -267,14 +278,14 @@ export default function OrderDetail({ order }: OrderDetailProps) {
             className="flex items-center gap-2"
           >
             <User className="h-4 w-4" />
-            Ver perfil completo del usuario
+            Ver perfil del usuario
           </Button>
         </div>
 
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 p-3 bg-muted/30 rounded-md">
           <div className="text-center">
             <p className="text-sm font-medium text-muted-foreground">
-              Total de Puntos
+              Puntos totales
             </p>
             <p className="text-lg font-semibold text-blue-400">
               {currentOrder.user.total_points}
@@ -282,7 +293,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
           </div>
           <div className="text-center">
             <p className="text-sm font-medium text-muted-foreground">
-              Puntos Usados
+              Puntos usados
             </p>
             <p className="text-lg font-semibold text-red-400">
               {currentOrder.user.used_points}
@@ -290,7 +301,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
           </div>
           <div className="text-center">
             <p className="text-sm font-medium text-muted-foreground">
-              Puntos Disponibles
+              Puntos disponibles
             </p>
             <p className="text-lg font-semibold text-green-400">
               {currentOrder.user.available_points}
@@ -335,7 +346,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
               </div>
               <div>
                 <label className="text-sm font-medium text-muted-foreground">
-                  Stock Disponible
+                  Stock disponible
                 </label>
                 <p className="text-lg text-foreground">
                   {currentOrder.product.stock} unidades
@@ -421,13 +432,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
                 {currentOrder.reviewed_at
                   ? `Revisado por ${currentOrder.reviewed_by ?? "—"} el ${new Date(
                       currentOrder.reviewed_at
-                    ).toLocaleDateString("es-ES", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}`
+                    ).toLocaleString("es-ES", DATE_FORMAT)}`
                   : "Requería revisión."}
                 {currentOrder.review_note ? ` Nota: ${currentOrder.review_note}` : ""}
               </p>
@@ -544,12 +549,12 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         </div>
       )}
 
-      {/* Acciones de Administrador */}
+      {/* Acciones */}
       <div className="bg-card rounded-lg border border-border shadow-sm p-6">
         <div className="flex items-center gap-2 mb-4">
           <Settings className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Acciones de Administrador
+            Acciones
           </h2>
         </div>
 
@@ -568,7 +573,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
             }
           >
             <Settings className="h-4 w-4" />
-            Cambiar Estado del Pedido
+            Cambiar estado del pedido
           </Button>
 
           <Button
@@ -577,7 +582,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
             className="flex items-center gap-2 h-12"
           >
             <Mail className="h-4 w-4" />
-            Enviar Email al Usuario
+            Enviar email al usuario
           </Button>
         </div>
       </div>
@@ -587,7 +592,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
         <div className="flex items-center gap-2 mb-4">
           <Calendar className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Historial del Pedido
+            Historial del pedido
           </h2>
         </div>
 
@@ -597,13 +602,7 @@ export default function OrderDetail({ order }: OrderDetailProps) {
             <div>
               <p className="font-medium text-foreground">Pedido creado</p>
               <p className="text-sm text-muted-foreground">
-                {orderDate.toLocaleDateString("es-ES", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {orderDate.toLocaleString("es-ES", DATE_FORMAT)}
               </p>
             </div>
           </div>

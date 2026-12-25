@@ -177,12 +177,12 @@ export default function BoxModal({
             >
               Suma: {Number.isFinite(sum) ? `${fmtPct(sum)} %` : "—"} de 100 %
               {sumOk
-                ? " — correcto"
+                ? ". Correcto"
                 : Number.isFinite(sum)
                   ? sum > WEIGHTS_TOTAL
-                    ? ` — sobra un ${fmtPct(sum - WEIGHTS_TOTAL)} %`
-                    : ` — falta un ${fmtPct(WEIGHTS_TOTAL - sum)} %`
-                  : " — rellena los cuatro porcentajes"}
+                    ? `. Sobra un ${fmtPct(sum - WEIGHTS_TOTAL)} %`
+                    : `. Falta un ${fmtPct(WEIGHTS_TOTAL - sum)} %`
+                  : ". Rellena los cuatro porcentajes"}
             </div>
           </div>
 

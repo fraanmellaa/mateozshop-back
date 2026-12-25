@@ -35,7 +35,7 @@ export async function SiteHeader({ title }: { title: string }) {
               target="_blank"
               className="dark:text-foreground"
             >
-              Ir a la Web
+              Ir a la web
             </a>
           </Button>
         </div>

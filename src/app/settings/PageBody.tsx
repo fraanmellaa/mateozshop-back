@@ -299,7 +299,7 @@ export default function PageBody({
                         >
                           {(preview.real * 100).toFixed(2)} %
                           {(preview.real > MAX_RTP || preview.real > preview.target + 1e-9) &&
-                            " — por encima del objetivo: baja los bordes, no se podrá guardar"}
+                            ". Por encima del objetivo: baja los bordes o no se podrá guardar"}
                         </span>
                         <p className="mt-1 break-words text-xs text-muted-foreground">
                           Tabla (17 casillas): {preview.table.join(" · ")}
@@ -368,7 +368,11 @@ export default function PageBody({
       )}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => { setForm(toForm(defaults)); setIssues([]); }}>
+        <Button type="button" variant="outline" onClick={() => {
+            if (!confirm("¿Rellenar el formulario con los valores por defecto? No se guarda nada hasta que pulses «Guardar ajustes».")) return;
+            setForm(toForm(defaults));
+            setIssues([]);
+          }}>
           Valores por defecto
         </Button>
         <Button type="submit" disabled={isSaving}>

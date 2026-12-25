@@ -6,6 +6,9 @@ import { derivedSecret } from "@/lib/env";
  * TELEGRAM_PREMIOS_CHAT_ID (uno o varios, separados por comas) no envía nada.
  */
 
+/** Ninguna llamada a Telegram espera más de esto. */
+const TELEGRAM_TIMEOUT_MS = 10_000;
+
 export type PedidoAviso = {
   id: number;
   producto: string;
@@ -80,6 +83,7 @@ export async function asegurarPerfilBot(): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     }).then((r) => r.json());
 
   try {
@@ -125,7 +129,7 @@ export async function asegurarWebhookPremios(): Promise<{ registrado: boolean; e
   const url = `${panelUrl()}/api/webhooks/telegram-premios`;
   const api = `https://api.telegram.org/bot${token}`;
   try {
-    const info = await fetch(`${api}/getWebhookInfo`).then((r) => r.json());
+    const info = await fetch(`${api}/getWebhookInfo`, { signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS) }).then((r) => r.json());
     // Si ya apunta aquí y no da 401 (secreto distinto), no hay nada que hacer.
     const errorPrevio = String(info?.result?.last_error_message ?? "");
     if (info?.result?.url === url && !/401|unauthorized/i.test(errorPrevio)) return { registrado: true };
@@ -134,6 +138,7 @@ export async function asegurarWebhookPremios(): Promise<{ registrado: boolean; e
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, secret_token: secreto, allowed_updates: ["message"] }),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     }).then((r) => r.json());
     if (res?.ok) return { registrado: true };
     return { registrado: false, error: String(res?.description ?? "setWebhook falló") };
@@ -161,6 +166,8 @@ async function enviarA(token: string, chatId: string | number, texto: string): P
         parse_mode: "HTML",
         disable_web_page_preview: true,
       }),
+      // Sin respuesta de Telegram, el cron no se queda colgado: cuenta como fallo y se reintenta.
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.error(`Telegram premios: sendMessage ${res.status} (chat ${chatId})`);

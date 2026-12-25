@@ -19,15 +19,20 @@ export async function POST(
     return NextResponse.json({ success: false, error: "INVALID_REQUEST_BODY" }, { status: 400 });
   }
 
-  const user = await getUserByDiscordId(discordId);
-  if (!user) {
-    return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });
-  }
+  try {
+    const user = await getUserByDiscordId(discordId);
+    if (!user) {
+      return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });
+    }
 
-  const updated = await confirmAdult(user.id, true);
-  if (!updated) {
-    return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });
-  }
+    const updated = await confirmAdult(user.id, true);
+    if (!updated) {
+      return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });
+    }
 
-  return NextResponse.json({ success: true, data: toPublicUser(updated) });
+    return NextResponse.json({ success: true, data: toPublicUser(updated) });
+  } catch (error) {
+    console.error("Error confirming adult:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -106,37 +107,68 @@ export default function PageBody({
   // Resultado que se está escribiendo, por predicción
   const [results, setResults] = useState<Record<number, string>>({});
 
-  const run = async (action: () => Promise<unknown>, errorMessage: string, done?: () => void) => {
+  // Opciones con texto, sin repetir y al menos dos (solo en las de opciones).
+  const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
+  const optionsOk =
+    kind !== "options" ||
+    (cleanOptions.length >= 2 && new Set(cleanOptions.map((o) => o.toLowerCase())).size === cleanOptions.length);
+
+  const run = async (
+    action: () => Promise<unknown>,
+    errorMessage: string,
+    done?: () => void,
+    successMessage?: string
+  ) => {
+    if (busy) return;
     setBusy(true);
     try {
       await action();
       done?.();
+      if (successMessage) toast.success(successMessage);
       router.refresh();
     } catch (error) {
-      alert(`${errorMessage}: ${error instanceof Error ? error.message : "error"}`);
+      toast.error(`${errorMessage}: ${error instanceof Error ? error.message : "error"}`);
     } finally {
       setBusy(false);
     }
   };
 
-  const saveSettings = () =>
-    run(
+  /** Entero escrito en un campo dentro de [min, max], o null. */
+  const intIn = (raw: string, min: number, max: number) => {
+    const text = raw.trim();
+    if (!/^\d+$/.test(text)) return null;
+    const value = Number(text);
+    return value >= min && value <= max ? value : null;
+  };
+
+  const saveSettings = () => {
+    const points = intIn(winnerPoints, 1, 1_000_000);
+    const perStream = intIn(maxPerStream, 0, 20);
+    const watch = intIn(minWatchMinutes, 0, 6000);
+    if (points === null) return toast.error("Puntos para el ganador: un número entero entre 1 y 1.000.000.");
+    if (perStream === null) return toast.error("Máximo por directo: un número entero entre 0 y 20.");
+    if (watch === null) return toast.error("Minutos vistos: un número entero entre 0 y 6.000.");
+    return run(
       () =>
         send("/api/admin/stream-predictions/settings", "PUT", {
-          winnerPoints: Number(winnerPoints),
-          maxPerStream: Number(maxPerStream),
-          minWatchMinutes: Number(minWatchMinutes),
+          winnerPoints: points,
+          maxPerStream: perStream,
+          minWatchMinutes: watch,
         }),
-      "No se han guardado los ajustes"
+      "No se han guardado los ajustes",
+      undefined,
+      "Ajustes guardados"
     );
+  };
 
-  const create = () =>
-    run(
+  const create = () => {
+    if (!optionsOk) return toast.error("Pon al menos dos opciones distintas.");
+    return run(
       () =>
         send("/api/admin/stream-predictions", "POST", {
-          question,
+          question: question.trim(),
           kind,
-          ...(kind === "options" ? { options: options.map((o) => o.trim()).filter(Boolean) } : { unit }),
+          ...(kind === "options" ? { options: cleanOptions } : { unit }),
           ...slotPayload(slot),
           voteSeconds: seconds,
         }),
@@ -144,23 +176,30 @@ export default function PageBody({
       () => {
         setQuestion("");
         setSlot(NO_SLOT);
-      }
+      },
+      "Predicción abierta"
     );
+  };
 
-  const act = (p: AdminStreamPrediction, body: Record<string, unknown>, errorMessage: string) =>
-    run(() => send(`/api/admin/stream-predictions/${p.id}`, "POST", body), errorMessage);
+  const act = (p: AdminStreamPrediction, body: Record<string, unknown>, errorMessage: string, successMessage: string) =>
+    run(() => send(`/api/admin/stream-predictions/${p.id}`, "POST", body), errorMessage, undefined, successMessage);
+
+  const close = (p: AdminStreamPrediction) => {
+    if (!confirm(`¿Cerrar la votación de "${p.question}"? Nadie más podrá votar.`)) return;
+    return act(p, { action: "close" }, "No se ha cerrado la votación", "Votación cerrada");
+  };
 
   const resolve = (p: AdminStreamPrediction) => {
     const raw = results[p.id] ?? "";
     let body: Record<string, unknown>;
     let shown: string;
     if (p.kind === "options") {
-      if (raw === "") return alert("Elige la opción correcta.");
+      if (raw === "") return toast.error("Elige la opción correcta.");
       body = { action: "resolve", option: Number(raw) };
       shown = p.options[Number(raw)];
     } else {
       const value = parseNumber(raw);
-      if (value === null) return alert("Escribe el número del resultado.");
+      if (value === null) return toast.error("Escribe el número del resultado.");
       body = { action: "resolve", number: value };
       shown = fmtNumber(value);
     }
@@ -171,12 +210,12 @@ export default function PageBody({
     ) {
       return;
     }
-    return act(p, body, "No se ha guardado el resultado");
+    return act(p, body, "No se ha guardado el resultado", "Resultado guardado");
   };
 
   const cancel = (p: AdminStreamPrediction) => {
     if (!confirm(`¿Anular "${p.question}"? No se paga a nadie y no cuenta para el máximo del directo.`)) return;
-    return act(p, { action: "cancel" }, "No se ha anulado");
+    return act(p, { action: "cancel" }, "No se ha anulado", "Predicción anulada");
   };
 
   if (!available) {
@@ -312,6 +351,7 @@ export default function PageBody({
                   </Button>
                 )}
               </div>
+              {!optionsOk && <p className="text-xs text-red-400">Pon al menos dos opciones distintas.</p>}
             </div>
           )}
           {kind === "number" && (
@@ -345,9 +385,12 @@ export default function PageBody({
             <p className="text-xs text-muted-foreground">
               Pasado ese tiempo la votación se cierra sola. Vacío o 0: la cierras tú a mano.
             </p>
+            {!secondsOk && (
+              <p className="text-xs text-red-400">Máximo {fmtNumber(MAX_VOTE_SECONDS)} segundos (24 horas).</p>
+            )}
           </div>
           <div>
-            <Button disabled={busy || question.trim().length < 3 || !secondsOk} onClick={create}>
+            <Button disabled={busy || question.trim().length < 3 || !secondsOk || !optionsOk} onClick={create}>
               Abrir predicción
             </Button>
           </div>
@@ -426,7 +469,7 @@ export default function PageBody({
                           <Button
                             size="sm"
                             disabled={busy}
-                            onClick={() => act(p, { action: "close" }, "No se ha cerrado la votación")}
+                            onClick={() => close(p)}
                           >
                             Cerrar votación
                           </Button>

@@ -36,7 +36,7 @@ import {
 import Image from "next/image";
 import CreateProductModal from "./CreateProductModal";
 import EditProductModal from "./EditProductModal";
-import { toDateTimeLocal } from "@/app/utils/datetime";
+import { toast } from "sonner";
 
 const DELIVERY_LABEL: Record<string, string> = {
   code: "Código",
@@ -63,22 +63,34 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
     null
   );
 
-  const handleDeleteProduct = async (id: number) => {
-    if (!confirm("¿Eliminar este premio? Si hay una puja en marcha, se devuelven los puntos al mejor postor."))
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const handleDeleteProduct = async (product: ProductRow) => {
+    if (deletingId !== null) return;
+    if (
+      !confirm(
+        `¿Eliminar «${product.name}»? Si hay una puja en marcha, se devuelven los puntos al mejor postor.`
+      )
+    )
       return;
 
+    setDeletingId(product.id);
     try {
-      const response = await fetch(`/api/admin/products/${id}`, {
+      const response = await fetch(`/api/admin/products/${product.id}`, {
         method: "DELETE",
       });
-      if (response.ok) router.refresh();
-      else {
-        const err = await response.json();
-        alert(err.error || "Error eliminando producto");
+      if (response.ok) {
+        toast.success("Premio eliminado");
+        router.refresh();
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast.error(err.error || "Error al eliminar el premio");
       }
     } catch (error) {
       console.error("Error deleting product:", error);
-      alert("Error eliminando producto");
+      toast.error("Error al eliminar el premio");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -167,7 +179,14 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
                 {p.current_bid} pts
                 {p.current_bidder_username ? ` · ${p.current_bidder_username}` : ""}
                 {p.auction_ends_at
-                  ? ` · cierra ${toDateTimeLocal(p.auction_ends_at).replace("T", " ")}`
+                  ? ` · cierra ${new Date(p.auction_ends_at * 1000).toLocaleString("es-ES", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZone: "Europe/Madrid",
+                    })}`
                   : ""}
               </div>
             )}
@@ -190,7 +209,7 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
         <div className="text-left">
           {new Date(
             (row.getValue("created_at") as number) * 1000
-          ).toLocaleDateString("es-ES")}
+          ).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })}
         </div>
       ),
     },
@@ -211,7 +230,10 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
               <DropdownMenuLabel>Acciones</DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() =>
-                  navigator.clipboard.writeText(product.id.toString())
+                  navigator.clipboard
+                    .writeText(product.id.toString())
+                    .then(() => toast.success("ID copiado"))
+                    .catch(() => toast.error("No se ha podido copiar"))
                 }
               >
                 Copiar ID
@@ -234,7 +256,8 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() => handleDeleteProduct(product.id)}
+                disabled={deletingId !== null}
+                onClick={() => handleDeleteProduct(product)}
                 className="flex items-center text-red-300"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
@@ -281,7 +304,7 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
           className="flex items-center gap-2"
         >
           <Plus className="h-4 w-4" />
-          Crear Premio
+          Crear premio
         </Button>
       </div>
 
@@ -326,7 +349,7 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No se encontraron productos.
+                  No hay premios.
                 </TableCell>
               </TableRow>
             )}
@@ -337,7 +360,7 @@ export default function PageBody({ products }: { products: ProductRow[] }) {
       <div className="flex items-center justify-end space-x-2 py-4">
         <div className="text-sm text-muted-foreground">
           Mostrando {table.getRowModel().rows.length} de {products.length}{" "}
-          productos
+          premios
         </div>
         <div className="space-x-2">
           <Button

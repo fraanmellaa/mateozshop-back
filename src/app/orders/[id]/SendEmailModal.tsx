@@ -16,7 +16,8 @@ import { Label } from "@/components/ui/label";
 interface SendEmailModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSend: (subject: string, message: string) => void;
+  /** Devuelve true si el email ha salido; si no, el modal se queda abierto con el texto. */
+  onSend: (subject: string, message: string) => Promise<boolean>;
   userEmail: string;
   userName: string;
 }
@@ -34,22 +35,28 @@ export default function SendEmailModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !message.trim()) return;
+    if (isLoading || !subject.trim() || !message.trim()) return;
+    if (!confirm(`¿Enviar este email a ${userEmail}?`)) return;
 
     setIsLoading(true);
+    let sent = false;
     try {
-      await onSend(subject.trim(), message.trim());
-      handleClose();
-    } catch (error) {
-      console.error("Error sending email:", error);
+      sent = await onSend(subject.trim(), message.trim());
     } finally {
       setIsLoading(false);
     }
+    if (sent) reset();
   };
 
-  const handleClose = () => {
+  const reset = () => {
     setSubject("");
     setMessage("");
+    onClose();
+  };
+
+  // Cerrar sin enviar no borra lo escrito, por si se cierra sin querer.
+  const handleClose = () => {
+    if (isLoading) return;
     onClose();
   };
 
@@ -57,9 +64,9 @@ export default function SendEmailModal({
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>Enviar Email al Usuario</DialogTitle>
+          <DialogTitle>Enviar email al usuario</DialogTitle>
           <DialogDescription>
-            Enviar un email a <strong>{userName}</strong> ({userEmail})
+            Para <strong>{userName}</strong> ({userEmail})
           </DialogDescription>
         </DialogHeader>
 
@@ -91,20 +98,20 @@ export default function SendEmailModal({
 
           <div className="p-3 bg-yellow-50 dark:bg-yellow-950/20 rounded-md">
             <p className="text-sm text-yellow-800 dark:text-yellow-200">
-              <strong>Nota:</strong> El email se enviará desde la dirección
-              oficial de MateoZ Shop.
+              Sale desde el correo de MateoZ Shop y el usuario lo recibe tal
+              cual lo escribas.
             </p>
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isLoading}>
               Cancelar
             </Button>
             <Button
               type="submit"
               disabled={isLoading || !subject.trim() || !message.trim()}
             >
-              {isLoading ? "Enviando..." : "Enviar Email"}
+              {isLoading ? "Enviando..." : "Enviar email"}
             </Button>
           </DialogFooter>
         </form>

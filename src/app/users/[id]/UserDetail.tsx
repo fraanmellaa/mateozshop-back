@@ -30,7 +30,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
   const router = useRouter();
   const userDate = new Date(user.created_at);
   const formatSeconds = (ts: number | null) =>
-    ts ? new Date(ts * 1000).toLocaleString("es-ES") : "—";
+    ts ? new Date(ts * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" }) : "—";
   const isBanned = Boolean(user.is_banned);
   const [isUnlinking, setIsUnlinking] = useState(false);
   const [isUnlinkingTwitch, setIsUnlinkingTwitch] = useState(false);
@@ -58,7 +58,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
       router.refresh();
     } catch (error) {
       console.error("Error unlinking Kick account:", error);
-      toast.error("Error al desvincular la cuenta de Kick");
+      toast.error("No se ha podido desvincular la cuenta de Kick");
     } finally {
       setIsUnlinking(false);
     }
@@ -87,7 +87,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
       router.refresh();
     } catch (error) {
       console.error("Error unlinking Twitch account:", error);
-      toast.error("Error al desvincular la cuenta de Twitch");
+      toast.error("No se ha podido desvincular la cuenta de Twitch");
     } finally {
       setIsUnlinkingTwitch(false);
     }
@@ -129,7 +129,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
               <div className="flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-muted-foreground" />
                 <span className="text-foreground">
-                  Registro: {userDate.toLocaleDateString("es-ES")}
+                  Registro: {userDate.toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })}
                 </span>
               </div>
             </div>
@@ -142,7 +142,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
         <div className="flex items-center gap-2 mb-4">
           <UserIcon className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Información de Cuentas
+            Cuentas vinculadas
           </h2>
         </div>
 
@@ -219,7 +219,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
           </div>
           <div>
             <label className="text-sm font-medium text-muted-foreground">
-              ID de Usuario
+              ID de usuario
             </label>
             <p className="text-lg font-mono text-foreground">#{user.id}</p>
           </div>
@@ -231,7 +231,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
         <div className="flex items-center gap-2 mb-4">
           <Trophy className="h-5 w-5 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">
-            Estadísticas de Puntos
+            Puntos
           </h2>
         </div>
 
@@ -239,7 +239,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
           <div className="text-center p-4 bg-blue-500/20 rounded-lg">
             <CreditCard className="h-8 w-8 text-blue-400 mx-auto mb-2" />
             <p className="text-sm font-medium text-muted-foreground">
-              Total de Puntos
+              Ganados en total
             </p>
             <p className="text-2xl font-bold text-blue-400">
               {user.total_points}
@@ -248,7 +248,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
           <div className="text-center p-4 bg-red-500/20 rounded-lg">
             <CreditCard className="h-8 w-8 text-red-400 mx-auto mb-2" />
             <p className="text-sm font-medium text-muted-foreground">
-              Puntos Usados
+              Gastados
             </p>
             <p className="text-2xl font-bold text-red-400">
               {user.used_points}
@@ -257,7 +257,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
           <div className="text-center p-4 bg-green-500/20 rounded-lg">
             <CreditCard className="h-8 w-8 text-green-400 mx-auto mb-2" />
             <p className="text-sm font-medium text-muted-foreground">
-              Puntos Disponibles
+              Disponibles
             </p>
             <p className="text-2xl font-bold text-green-400">
               {user.actual_points}
@@ -278,7 +278,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
         ) : (
           <div className="mt-3 space-y-2">
             <p className="text-sm font-medium text-amber-500">
-              ⚠ IP compartida con otras cuentas (puede ser la misma casa o una red móvil)
+              IP compartida con otras cuentas (puede ser la misma casa o una red móvil)
             </p>
             {sharedIps.map((s) => (
               <div key={s.ip} className="text-sm">
@@ -301,7 +301,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
       {/* Acciones rápidas */}
       <div className="bg-card rounded-lg border border-border shadow-sm p-6">
         <h2 className="text-lg font-semibold text-foreground mb-4">
-          Acciones Rápidas
+          Acciones
         </h2>
         <div className="flex flex-wrap gap-3">
           <Button
@@ -312,7 +312,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
             className="flex items-center gap-2"
           >
             <CreditCard className="h-4 w-4" />
-            Ver Pedidos
+            Ver pedidos
           </Button>
           <Button
             variant="outline"
@@ -320,7 +320,7 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
             className="flex items-center gap-2"
           >
             <Trophy className="h-4 w-4" />
-            Ver Sorteos
+            Ver sorteos
           </Button>
           {user.kick_id && (
             <Button
@@ -350,12 +350,12 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
       {/* Información adicional */}
       <div className="bg-card rounded-lg border border-border shadow-sm p-6">
         <h2 className="text-lg font-semibold text-foreground mb-4">
-          Información Adicional
+          Más datos
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="text-sm font-medium text-muted-foreground">
-              Fecha de Registro
+              Fecha de registro
             </label>
             <p className="text-lg text-foreground">
               {userDate.toLocaleDateString("es-ES", {
@@ -364,12 +364,13 @@ export default function UserDetail({ user, sharedIps = [], watched = null }: Use
                 day: "numeric",
                 hour: "2-digit",
                 minute: "2-digit",
+                timeZone: "Europe/Madrid",
               })}
             </p>
           </div>
           <div>
             <label className="text-sm font-medium text-muted-foreground">
-              Estado de la Cuenta
+              Estado de la cuenta
             </label>
             <span
               className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${

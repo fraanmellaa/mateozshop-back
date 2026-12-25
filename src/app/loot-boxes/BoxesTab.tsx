@@ -32,8 +32,12 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
     box: AdminBox | null;
     prize: PrizeRow | null;
   }>({ open: false, box: null, prize: null });
+  // Bloquea los botones mientras hay una petición en curso (evita dobles clics).
+  const [busy, setBusy] = useState(false);
 
   const call = async (url: string, init: RequestInit, fallback: string, ok?: string) => {
+    if (busy) return;
+    setBusy(true);
     try {
       const response = await fetch(url, init);
       if (!response.ok) {
@@ -45,6 +49,8 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
     } catch (error) {
       console.error(fallback, error);
       toast.error("Error de conexión");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -63,7 +69,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
   const deleteBox = (box: AdminBox) => {
     if (
       !confirm(
-        `¿Eliminar la caja "${box.name}" y todos sus premios? El histórico de aperturas se conserva.`
+        `¿Eliminar la caja «${box.name}» y todos sus premios? El histórico de aperturas se conserva.`
       )
     )
       return;
@@ -82,7 +88,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
     );
 
   const deletePrize = (prize: PrizeRow) => {
-    if (!confirm(`¿Eliminar el premio "${prize.name}"?`)) return;
+    if (!confirm(`¿Eliminar el premio «${prize.name}» de la caja? No se puede deshacer.`)) return;
     call(
       `/api/admin/loot-boxes/prizes/${prize.id}`,
       { method: "DELETE" },
@@ -141,7 +147,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => toggleBox(box)}>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleBox(box)}>
                 <Power className="mr-2 h-4 w-4" />
                 {box.is_active ? "Desactivar" : "Activar"}
               </Button>
@@ -149,7 +155,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
                 <Edit className="mr-2 h-4 w-4" />
                 Editar
               </Button>
-              <Button variant="outline" size="sm" onClick={() => deleteBox(box)}>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => deleteBox(box)}>
                 <Trash2 className="mr-2 h-4 w-4 text-red-500" />
                 Borrar
               </Button>
@@ -215,7 +221,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
                               )}
                             </div>
                             <div className="flex gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => togglePrize(p)}>
+                              <Button variant="ghost" size="sm" disabled={busy} onClick={() => togglePrize(p)}>
                                 {p.is_active ? "Desactivar" : "Activar"}
                               </Button>
                               <Button
@@ -225,7 +231,7 @@ export default function BoxesTab({ boxes }: { boxes: AdminBox[] }) {
                               >
                                 <Edit className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => deletePrize(p)}>
+                              <Button variant="ghost" size="sm" disabled={busy} onClick={() => deletePrize(p)}>
                                 <Trash2 className="h-4 w-4 text-red-500" />
                               </Button>
                             </div>

@@ -240,8 +240,10 @@ export async function DELETE(
 
     // Si hay una batalla con pujas, se devuelve la retención al mejor postor.
     await freezeAuction(id);
-    await releaseAuctionHold(id);
     try {
+      // Dentro del try: si falla la devolución, la subasta no se queda
+      // congelada en `cancelling` para siempre (el cron la ignora).
+      await releaseAuctionHold(id);
       await deleteProduct(id);
     } catch (deleteError) {
       await unfreezeAuction(id);

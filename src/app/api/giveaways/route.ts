@@ -7,14 +7,19 @@ import { NextResponse } from "next/server";
 const load = shortCache(getGiveaways, 3000);
 
 export async function GET() {
-  const giveaways = await load();
-  return NextResponse.json(
-    {
-      success: true,
-      result: giveaways ?? [],
-    },
-    {
-      status: 200,
-    }
-  );
+  try {
+    const giveaways = await load();
+    return NextResponse.json(
+      {
+        success: true,
+        result: giveaways ?? [],
+      },
+      {
+        status: 200,
+      }
+    );
+  } catch (error) {
+    console.error("Error fetching giveaways:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
 }

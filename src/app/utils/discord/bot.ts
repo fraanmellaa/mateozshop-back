@@ -64,7 +64,11 @@ export async function findDiscordUser(discordId: string): Promise<DiscordUser | 
     .limit(1);
   let row = full.data?.[0] as Record<string, unknown> | undefined;
   if (full.error) {
-    // Sin las columnas de los VIP o del borrado de cuenta se lee lo básico.
+    // Sin las columnas de los VIP o del borrado de cuenta se lee lo básico. Un
+    // fallo de otro tipo (red, Supabase caído) se propaga: la lectura básica no
+    // trae deleted_at y dejaría jugar a cuentas borradas.
+    const missingColumn = full.error.code === "42703" || full.error.code === "PGRST204";
+    if (!missingColumn) throw full.error;
     const basic = await supabase
       .from("users")
       .select("id, username, is_banned, total_points, used_points")

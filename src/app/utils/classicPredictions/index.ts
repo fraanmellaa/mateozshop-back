@@ -267,12 +267,13 @@ export async function syncClassicPredictions(): Promise<number> {
   }
   if (opened > 0) {
     // Las recién abiertas son las últimas: se avisa al bot de Discord de cada una.
-    const { data } = await getSupabaseAdmin()
+    const { data, error } = await getSupabaseAdmin()
       .from("classic_predictions")
       .select("id")
       .eq("status", "open")
       .order("id", { ascending: false })
       .limit(opened);
+    if (error) console.error("[CLASSIC] No se pudieron leer las predicciones de serie recién abiertas:", error.message);
     for (const row of (data ?? []).reverse()) await emitBetEvent(Number(row.id));
   }
   return opened;

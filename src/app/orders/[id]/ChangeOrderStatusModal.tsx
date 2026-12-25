@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 interface ChangeOrderStatusModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (newStatus: number) => void;
+  /** Devuelve true si el cambio se ha guardado; si no, el modal se queda abierto. */
+  onConfirm: (newStatus: number) => Promise<boolean>;
   currentStatus: number;
   orderId: number;
 }
@@ -37,20 +38,32 @@ export default function ChangeOrderStatusModal({
   ];
 
   const handleSubmit = async () => {
+    if (isLoading) return;
     if (selectedStatus === currentStatus) {
-      onClose();
+      handleClose();
       return;
     }
 
+    const label = statusOptions.find((s) => s.value === selectedStatus)?.label ?? "";
+    const question =
+      selectedStatus === 2
+        ? `¿Cancelar el pedido #${orderId}? Se devuelven los puntos al usuario y no se puede reabrir.`
+        : `¿Cambiar el pedido #${orderId} a «${label}»?`;
+    if (!confirm(question)) return;
+
     setIsLoading(true);
     try {
-      await onConfirm(selectedStatus);
-      onClose();
-    } catch (error) {
-      console.error("Error changing status:", error);
+      // El estado elegido pasa a ser el actual: no hace falta reiniciarlo.
+      if (await onConfirm(selectedStatus)) onClose();
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleClose = () => {
+    if (isLoading) return;
+    setSelectedStatus(currentStatus);
+    onClose();
   };
 
   const currentStatusInfo = statusOptions.find(
@@ -61,12 +74,12 @@ export default function ChangeOrderStatusModal({
   );
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Cambiar Estado del Pedido</DialogTitle>
+          <DialogTitle>Cambiar estado del pedido</DialogTitle>
           <DialogDescription>
-            Cambiar el estado del pedido #{orderId}
+            Pedido #{orderId}
             <br />
             <span className="text-sm text-muted-foreground">
               Estado actual:{" "}
@@ -79,7 +92,7 @@ export default function ChangeOrderStatusModal({
 
         <div className="space-y-4">
           <div>
-            <Label htmlFor="status">Nuevo Estado</Label>
+            <Label htmlFor="status">Nuevo estado</Label>
             <select
               id="status"
               value={selectedStatus}
@@ -117,14 +130,14 @@ export default function ChangeOrderStatusModal({
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={handleClose} disabled={isLoading}>
             Cancelar
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={isLoading || selectedStatus === currentStatus}
           >
-            {isLoading ? "Cambiando..." : "Confirmar Cambio"}
+            {isLoading ? "Cambiando..." : "Confirmar cambio"}
           </Button>
         </DialogFooter>
       </DialogContent>

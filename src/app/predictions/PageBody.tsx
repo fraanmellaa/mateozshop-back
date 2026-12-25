@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Edit, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -51,14 +52,16 @@ export default function PageBody({
   const [selected, setSelected] = useState<Prediction | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const run = async (action: () => Promise<void>, errorMessage: string) => {
+  const run = async (action: () => Promise<void>, errorMessage: string, successMessage?: string) => {
+    if (busy) return;
     setBusy(true);
     try {
       await action();
+      if (successMessage) toast.success(successMessage);
       router.refresh();
     } catch (error) {
       console.error(errorMessage, error);
-      alert(`${errorMessage}: ${error instanceof Error ? error.message : "error"}`);
+      toast.error(`${errorMessage}: ${error instanceof Error ? error.message : "error"}`);
     } finally {
       setBusy(false);
     }
@@ -67,19 +70,20 @@ export default function PageBody({
   const togglePublished = (p: Prediction) =>
     run(
       () => send(`/api/admin/predictions/${p.id}`, "PUT", { is_published: !p.is_published }),
-      "Error al cambiar el estado"
+      "No se ha podido cambiar el estado",
+      p.is_published ? "Pronóstico despublicado" : "Pronóstico publicado"
     );
 
   const remove = (p: Prediction) => {
     if (!confirm(`¿Eliminar "${p.title}"? Esta acción no se puede deshacer.`)) return;
-    return run(() => send(`/api/admin/predictions/${p.id}`, "DELETE"), "Error al eliminar");
+    return run(() => send(`/api/admin/predictions/${p.id}`, "DELETE"), "No se ha podido eliminar", "Pronóstico eliminado");
   };
 
   return (
     <div className="w-full">
       <div className="flex items-center justify-between py-4">
         <p className="text-sm text-muted-foreground">
-          {predictions.length} pronósticos. Solo los publicados se ven en la web.
+          {predictions.length} {predictions.length === 1 ? "pronóstico" : "pronósticos"}. Solo los publicados se ven en la web.
         </p>
         <Button
           onClick={() => {
@@ -104,7 +108,8 @@ export default function PageBody({
                   send("/api/admin/predictions/settings", "PUT", {
                     autoPublishTelegram: checked === true,
                   }),
-                "Error al guardar el ajuste"
+                "No se ha podido guardar el ajuste",
+                "Ajuste guardado"
               )
             }
           />

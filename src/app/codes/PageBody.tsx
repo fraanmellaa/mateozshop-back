@@ -13,9 +13,16 @@ import { readCodesFile, splitCodes } from "./readCodesFile";
 
 const targetKey = (t: { type: string; id: number }) => `${t.type}:${t.id}`;
 
+/** Filas por página en la tabla de códigos. */
+const PAGE_SIZE = 50;
+
 function formatDate(ts: number | null) {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+  return new Date(ts * 1000).toLocaleString("es-ES", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "Europe/Madrid",
+  });
 }
 
 function UploadCodes({ targets }: { targets: CodeTarget[] }) {
@@ -87,6 +94,11 @@ function UploadCodes({ targets }: { targets: CodeTarget[] }) {
             value={target}
             onChange={(e) => setTarget(e.target.value)}
           >
+            {openTargets.length === 0 && (
+              <option value="" className="bg-background">
+                No hay premios ni sorteos abiertos
+              </option>
+            )}
             {openTargets.map((t) => (
               <option key={targetKey(t)} value={targetKey(t)} className="bg-background">
                 {t.type === "product" ? "Tienda" : "Sorteo"} · {t.name} ({t.available} libres)
@@ -134,7 +146,8 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
   const [busy, setBusy] = useState<string | null>(null);
 
   const markUsed = async (r: CodeRow) => {
-    if (!confirm(`¿Marcar como usado ${r.code}? Ya no se entregará solo.`)) return;
+    if (busy) return;
+    if (!confirm(`¿Marcar como usado el código ${r.code} de «${r.targetName}»? Ya no se entregará solo.`)) return;
     setBusy(r.code);
     try {
       const res = await fetch("/api/admin/codes", {
@@ -158,6 +171,7 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | "available" | "used">("all");
   const [target, setTarget] = useState("all");
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -171,6 +185,10 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
           (r.username ?? "").toLowerCase().includes(q))
     );
   }, [rows, query, status, target]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const totals = useMemo(
     () => ({
@@ -192,13 +210,19 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
           <Input
             placeholder="Buscar código, premio o usuario"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             className="w-64"
           />
           <select
             className="h-9 rounded-md border bg-transparent px-3 text-sm"
             value={status}
-            onChange={(e) => setStatus(e.target.value as typeof status)}
+            onChange={(e) => {
+              setStatus(e.target.value as typeof status);
+              setPage(1);
+            }}
           >
             <option value="all" className="bg-background">Todos</option>
             <option value="available" className="bg-background">Libres</option>
@@ -207,7 +231,10 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
           <select
             className="h-9 rounded-md border bg-transparent px-3 text-sm"
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onChange={(e) => {
+              setTarget(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="all" className="bg-background">Todos los premios</option>
             {targets.map((t) => (
@@ -231,7 +258,7 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => (
+              {pageRows.map((r) => (
                 <tr key={`${r.targetType}:${r.targetId}:${r.code}`} className="border-t">
                   <td className={`px-3 py-1.5 font-mono text-xs ${r.status === "used" ? "opacity-60 line-through" : ""}`}>
                     {r.code}
@@ -252,8 +279,8 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
                   <td className="px-3 py-1.5">{formatDate(r.deliveredAt)}</td>
                   <td className="px-3 py-1.5 text-right">
                     {r.status === "available" && (
-                      <Button size="sm" variant="ghost" disabled={busy === r.code} onClick={() => markUsed(r)}>
-                        Entregado a mano
+                      <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => markUsed(r)}>
+                        {busy === r.code ? "Guardando..." : "Entregado a mano"}
                       </Button>
                     )}
                   </td>
@@ -269,6 +296,24 @@ export default function PageBody({ rows, targets }: { rows: CodeRow[]; targets: 
             </tbody>
           </table>
         </div>
+        {pageCount > 1 && (
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+              Anterior
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Página {currentPage} de {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Siguiente
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

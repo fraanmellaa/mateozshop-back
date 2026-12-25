@@ -196,6 +196,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
   /** Ejecuta una acción, avisa del resultado y recarga. Devuelve si salió bien. */
   const run = async (action: () => Promise<void>, errorMessage: string): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     try {
       await action();
@@ -263,6 +264,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
     const min = parseInteger(minBet);
     const max = parseInteger(maxBet);
     if (min === null || max === null || min < 1) return toast.error("Mínimo y máximo deben ser números enteros de puntos.");
+    if (min > max) return toast.error("El mínimo no puede ser mayor que el máximo.");
     let secs: number | undefined;
     if (lockMode === "timer") {
       const parsed = parseInteger(seconds);
@@ -294,11 +296,16 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
   // ───────────── acciones sobre una predicción ─────────────
 
-  const lock = (p: AdminClassicPrediction) =>
-    run(async () => {
-      await call(`/api/admin/classic-predictions/${p.id}`, "POST", { action: "lock" });
-      toast.success("Votación cerrada");
-    }, "No se ha cerrado la votación");
+  const askLock = (p: AdminClassicPrediction) =>
+    setConfirm({
+      title: "Cerrar la votación",
+      description: `Se cierra la votación de «${p.title}» y nadie más podrá poner puntos. Después tendrás que dar el resultado o anularla.`,
+      confirmLabel: "Cerrar votación",
+      onConfirm: async () => {
+        await call(`/api/admin/classic-predictions/${p.id}`, "POST", { action: "lock" });
+        toast.success("Votación cerrada");
+      },
+    });
 
   const askResolve = (p: AdminClassicPrediction, index: number) => {
     const total = totalOf(p);
@@ -417,7 +424,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
       <div className="flex flex-wrap items-center gap-3">
         {liveBadge}
         <span className="text-sm text-muted-foreground">
-          Aquí la gente juega puntos a una de las dos opciones desde la extensión, y el bote entero se reparte entre
+          Aquí la gente juega puntos a una de las opciones desde la extensión, y el bote entero se reparte entre
           quienes aciertan, en proporción a lo que puso cada uno. El resultado lo das siempre tú a mano.
         </span>
         <div className="ml-auto">{refreshButton}</div>
@@ -682,7 +689,7 @@ export default function PageBody({ initial }: { initial: ListData }) {
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     {p.votable && (
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => lock(p)}>
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => askLock(p)}>
                         Cerrar votación
                       </Button>
                     )}
@@ -858,11 +865,12 @@ function TemplateDialog({
     if (min === null || max === null || min < 1) {
       return toast.error("Mínimo y máximo deben ser números enteros de puntos.");
     }
+    if (min > max) return toast.error("El mínimo no puede ser mayor que el máximo.");
     return onSave({ title: title.trim(), options: options.map((option) => option.trim()), minBet: min, maxBet: max, isActive });
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{template ? "Editar predicción de serie" : "Nueva predicción de serie"}</DialogTitle>
@@ -898,7 +906,7 @@ function TemplateDialog({
           )}
         </div>
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancelar
           </Button>
           <Button disabled={busy || title.trim().length < 3 || !optionsAreValid(options)} onClick={submit}>

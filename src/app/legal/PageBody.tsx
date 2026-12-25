@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,10 +30,10 @@ function Editor({ page }: { page: LegalPage }) {
         router.refresh();
       } else {
         const error = await response.json().catch(() => null);
-        setMessage(`Error: ${error?.error ?? "No se pudo guardar"}`);
+        toast.error(`No se ha guardado: ${error?.error ?? "error desconocido"}`);
       }
     } catch {
-      setMessage("Error al guardar");
+      toast.error("No se ha guardado: error de conexión");
     } finally {
       setSaving(false);
     }
@@ -43,7 +44,8 @@ function Editor({ page }: { page: LegalPage }) {
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">/{page.slug}</h2>
         <span className="text-xs text-muted-foreground">
-          {body.trim()
+          {/* Lo guardado, no lo que se está escribiendo. */}
+          {page.body.trim()
             ? "Publicado en la web"
             : "Sin texto: la web mostrará la página como pendiente"}
         </span>
@@ -62,7 +64,10 @@ function Editor({ page }: { page: LegalPage }) {
         <Textarea
           id={`body-${page.slug}`}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            setBody(e.target.value);
+            setMessage(null);
+          }}
           rows={16}
           maxLength={200000}
           className="font-mono text-sm"

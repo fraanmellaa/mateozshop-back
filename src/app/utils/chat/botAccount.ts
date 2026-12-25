@@ -244,6 +244,13 @@ async function refresh(row: Row): Promise<Row | null> {
     if (error) throw error;
     return next;
   } catch (error) {
+    // Otra petición puede haberlo renovado a la vez (Kick invalida el refresh
+    // token ya usado): si en la base hay un token nuevo y vigente, vale ese y
+    // no se marca la cuenta como desconectada.
+    const latest = await getRow(row.plataforma).catch(() => null);
+    if (latest && latest.access_token !== row.access_token && !latest.ultimo_error && !needsRefresh(latest)) {
+      return latest;
+    }
     console.error(`[BOT] ${row.plataforma}: no se pudo renovar el token:`, errorText(error));
     await getSupabaseAdmin()
       .from("chat_bot_tokens")

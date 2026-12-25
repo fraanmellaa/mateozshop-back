@@ -29,6 +29,16 @@ const toDraft = (k: GoldenKnife): Draft => ({
 /** Número escrito en español o en inglés («0,0001» o «0.0001»). */
 const num = (value: string) => Number(value.replace(",", "."));
 
+/** Revisa peso, tira y unidades antes de mandarlos; devuelve el error o null. */
+const draftError = (weight: string, strip: string, units: string) => {
+  if (!(num(weight) > 0)) return "El peso tiene que ser un número mayor que 0.";
+  const s = Number(strip);
+  if (!Number.isInteger(s) || s < 1 || s > 100) return "La tira tiene que ser un número entero entre 1 y 100.";
+  const u = Number(units);
+  if (units.trim() === "" || !Number.isInteger(u) || u < 0) return "Las unidades tienen que ser un número entero de 0 en adelante.";
+  return null;
+};
+
 const pct = (part: number, total: number) => {
   if (!(total > 0)) return "—";
   const p = (part / total) * 100;
@@ -43,6 +53,7 @@ export default function GoldenTab() {
   // Enseñar la probabilidad de cada cuchillo en la web (apagado por defecto).
   const [showChances, setShowChances] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savingChances, setSavingChances] = useState(false);
 
   // Nuevo cuchillo
   const [query, setQuery] = useState("");
@@ -76,11 +87,13 @@ export default function GoldenTab() {
   }, []);
 
   const toggleChances = async (show: boolean) => {
+    setSavingChances(true);
     const response = await fetch("/api/admin/golden-knives/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ showChances: show }),
     }).catch(() => null);
+    setSavingChances(false);
     if (!response?.ok) {
       toast.error("No se ha guardado");
       return;
@@ -128,6 +141,8 @@ export default function GoldenTab() {
       const found = (await response.json()).result as SkinResult[];
       setResults(found);
       if (found.length === 0) toast.message("Sin resultados: prueba con el nombre en inglés (p. ej. «Karambit Doppler»).");
+    } catch {
+      toast.error("Error de conexión");
     } finally {
       setSearching(false);
     }
@@ -140,6 +155,15 @@ export default function GoldenTab() {
   };
 
   const add = async () => {
+    const invalid = draftError(form.weight, form.strip_weight, form.units);
+    if (invalid) {
+      toast.error(invalid);
+      return;
+    }
+    if (form.image.trim() && !/^https?:\/\//i.test(form.image.trim())) {
+      toast.error("La URL de la imagen tiene que empezar por https://");
+      return;
+    }
     const ok = await send("/api/admin/golden-knives", "POST", {
       name: form.name,
       finish: form.finish,
@@ -158,7 +182,12 @@ export default function GoldenTab() {
   };
 
   const save = async (k: GoldenKnife) => {
-    const d = drafts[k.id];
+    const d = drafts[k.id] ?? toDraft(k);
+    const invalid = draftError(d.weight, d.strip_weight, d.units);
+    if (invalid) {
+      toast.error(invalid);
+      return;
+    }
     const ok = await send(`/api/admin/golden-knives/${k.id}`, "PUT", {
       weight: num(d.weight),
       strip_weight: Number(d.strip_weight),
@@ -179,7 +208,7 @@ export default function GoldenTab() {
   return (
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={showChances} onChange={(e) => toggleChances(e.target.checked)} />
+        <input type="checkbox" checked={showChances} disabled={savingChances} onChange={(e) => toggleChances(e.target.checked)} />
         Enseñar en la web la probabilidad de cada cuchillo (peso / suma de pesos)
       </label>
 
@@ -188,7 +217,7 @@ export default function GoldenTab() {
         Entregas marcado «Comprar»).
         <span className="block text-xs text-muted-foreground">
           El peso decide cuánto sale (tiene que ser mayor que 0, puede ser 0,0001). «Tira» es solo cuánto se ve en la
-          animación (1–100). La web no enseña probabilidades. Para que un premio sea el dorado, márcalo como «Dorado» en
+          animación (1–100). La web solo enseña las probabilidades si marcas la casilla de arriba. Para que un premio sea el dorado, márcalo como «Dorado» en
           la pestaña Cajas.
         </span>
       </div>

@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { fromDateTimeLocal, toDateTimeLocal } from "@/app/utils/datetime";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -145,18 +148,26 @@ function newPrizeKey() {
   return nextPrizeKey;
 }
 
-function toUnix(value: string) {
-  return Math.floor(new Date(value).getTime() / 1000);
-}
+const formatDateTime = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" });
 
-function toDateTimeLocal(timestamp: number) {
-  const d = new Date(timestamp * 1000);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+/** Comprueba el formulario antes de enviarlo; devuelve el error o null. */
+function formError(form: FormState): string | null {
+  if (!form.title.trim()) return "Falta el título.";
+  if (!form.start_at || !form.end_at) return "Pon la fecha de inicio y la de fin.";
+  const start = fromDateTimeLocal(form.start_at);
+  const end = fromDateTimeLocal(form.end_at);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return ERROR_MESSAGES.LEADERBOARD_INVALID_DATES;
+  if (end <= start) return ERROR_MESSAGES.LEADERBOARD_INVALID_RANGE;
+  if (form.prizes.length === 0) return ERROR_MESSAGES.LEADERBOARD_PRIZES_REQUIRED;
+  const positions = new Set<number>();
+  for (const prize of form.prizes) {
+    if (!Number.isInteger(prize.position) || prize.position < 1) return "Cada puesto tiene que ser un número entero desde 1.";
+    if (!prize.reward.trim()) return `Falta el premio del puesto ${prize.position}.`;
+    if (positions.has(prize.position)) return ERROR_MESSAGES.LEADERBOARD_PRIZES_DUPLICATED_POSITION;
+    positions.add(prize.position);
+  }
+  return null;
 }
 
 const EMPTY_FORM: FormState = {
@@ -186,6 +197,23 @@ export default function PageBody({
   const [liveBoardId, setLiveBoardId] = useState<number | null>(null);
   const [liveVideos, setLiveVideos] = useState<LiveVideo[] | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
+  // Acción en curso (p. ej. "delete-3"): mientras dura, los botones se bloquean.
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  // Ranking pedido el último: si llega tarde la respuesta de otro, se descarta.
+  const liveRequest = useRef<number | null>(null);
+
+  const runAction = async (key: string, action: () => Promise<void>) => {
+    if (busyAction) return;
+    setBusyAction(key);
+    try {
+      await action();
+    } catch (error) {
+      console.error("Error in TikTok leaderboard action:", error);
+      toast.error("Error de conexión. Vuelve a intentarlo.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const active = useMemo(
     () => leaderboards.filter((item) => item.status === "active"),
@@ -282,6 +310,7 @@ export default function PageBody({
   };
 
   const loadLiveRanking = async (leaderboardId: number) => {
+    liveRequest.current = leaderboardId;
     setLiveBoardId(leaderboardId);
     setLiveError(null);
 
@@ -291,20 +320,23 @@ export default function PageBody({
         { cache: "no-store" }
       );
 
+      if (liveRequest.current !== leaderboardId) return;
       if (!response.ok) {
         setLiveError(await readError(response));
         return;
       }
 
       const payload = await response.json().catch(() => null);
+      if (liveRequest.current !== leaderboardId) return;
       setLiveVideos(Array.isArray(payload?.result?.videos) ? payload.result.videos : []);
     } catch {
-      setLiveError("No se ha podido cargar el ranking en vivo.");
+      if (liveRequest.current === leaderboardId) setLiveError("No se ha podido cargar el ranking en vivo.");
     }
   };
 
   const toggleLiveRanking = (leaderboardId: number) => {
     if (liveBoardId === leaderboardId) {
+      liveRequest.current = null;
       setLiveBoardId(null);
       setLiveVideos(null);
       return;
@@ -321,20 +353,23 @@ export default function PageBody({
       return;
     }
 
-    const response = await fetch(`/api/admin/tiktok/videos/${video.video_row_id}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ is_banned: isBanned }),
+    await runAction(`video-${video.video_row_id}`, async () => {
+      const response = await fetch(`/api/admin/tiktok/videos/${video.video_row_id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ is_banned: isBanned }),
+      });
+
+      if (!response.ok) {
+        toast.error(await readError(response));
+        return;
+      }
+
+      toast.success(isBanned ? "Vídeo vetado" : "Veto quitado");
+      if (liveBoardId !== null) await loadLiveRanking(liveBoardId);
     });
-
-    if (!response.ok) {
-      alert(await readError(response));
-      return;
-    }
-
-    if (liveBoardId !== null) await loadLiveRanking(liveBoardId);
   };
 
   const startCreate = () => {
@@ -362,8 +397,10 @@ export default function PageBody({
   };
 
   const saveForm = async () => {
-    if (!form.title || !form.start_at || !form.end_at) {
-      alert("Completa titulo, inicio y fin.");
+    if (saving) return;
+    const invalid = formError(form);
+    if (invalid) {
+      toast.error(invalid);
       return;
     }
 
@@ -371,13 +408,13 @@ export default function PageBody({
 
     try {
       const payload = {
-        title: form.title,
+        title: form.title.trim(),
         description: form.description,
-        start_at: toUnix(form.start_at),
-        end_at: toUnix(form.end_at),
+        start_at: fromDateTimeLocal(form.start_at),
+        end_at: fromDateTimeLocal(form.end_at),
         prizes: form.prizes.map((prize) => ({
           position: prize.position,
-          reward: prize.reward,
+          reward: prize.reward.trim(),
         })),
       };
 
@@ -396,63 +433,82 @@ export default function PageBody({
       });
 
       if (!response.ok) {
-        alert(await readError(response));
+        toast.error(await readError(response));
         return;
       }
 
+      toast.success(editingId !== null ? "Cambios guardados" : "Leaderboard creada");
       resetForm();
       await refreshData();
+    } catch (error) {
+      console.error("Error saving TikTok leaderboard:", error);
+      toast.error("Error de conexión. Vuelve a intentarlo.");
     } finally {
       setSaving(false);
     }
   };
 
   const removeLeaderboard = async (id: number) => {
-    if (!confirm("¿Eliminar la leaderboard? Se borran también sus premios y resultados.")) return;
+    if (!confirm("¿Eliminar la leaderboard? Se borran también sus premios y resultados. No se puede deshacer.")) return;
 
-    const response = await fetch(`/api/admin/tiktok/leaderboards/${id}`, {
-      method: "DELETE",
+    await runAction(`delete-${id}`, async () => {
+      const response = await fetch(`/api/admin/tiktok/leaderboards/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        toast.error(await readError(response));
+        return;
+      }
+
+      toast.success("Leaderboard eliminada");
+      await refreshData();
     });
-
-    if (!response.ok) {
-      alert(await readError(response));
-      return;
-    }
-
-    await refreshData();
   };
 
   const updateResultStatus = async (
-    resultId: number,
+    result: LeaderboardResult,
     status: "approved" | "rejected" | "prize_delivered" | "disqualified"
   ) => {
+    const resultId = result.id;
+    const who = result.username || `Usuario ${result.user_id}`;
     let reviewNote: string | undefined;
     if (status === "disqualified") {
       const provided = window.prompt(
-        "Motivo de descalificacion (opcional):",
+        `¿Descalificar a ${who}? Los siguientes suben un puesto. Motivo (opcional):`,
         "Usuario descalificado manualmente"
       );
       if (provided === null) return;
       reviewNote = provided;
+    } else {
+      const question =
+        status === "approved"
+          ? `¿Aprobar el resultado de ${who}?`
+          : status === "rejected"
+            ? `¿Rechazar el resultado de ${who}?`
+            : `¿Marcar como entregado el premio de ${who}?`;
+      if (!confirm(question)) return;
     }
 
-    const response = await fetch(
-      `/api/admin/tiktok/leaderboards/results/${resultId}`,
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ status, review_note: reviewNote }),
+    await runAction(`result-${resultId}`, async () => {
+      const response = await fetch(
+        `/api/admin/tiktok/leaderboards/results/${resultId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ status, review_note: reviewNote }),
+        }
+      );
+
+      if (!response.ok) {
+        toast.error(await readError(response));
+        return;
       }
-    );
 
-    if (!response.ok) {
-      alert(await readError(response));
-      return;
-    }
-
-    await refreshData();
+      await refreshData();
+    });
   };
 
   const setLeaderboardStatus = async (
@@ -465,23 +521,25 @@ export default function PageBody({
         : "¿Cancelar la leaderboard? No se puede deshacer y deja de mostrarse al público.";
     if (!confirm(question)) return;
 
-    const response = await fetch(`/api/admin/tiktok/leaderboards/${leaderboardId}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        action: "set_status",
-        status,
-      }),
+    await runAction(`status-${leaderboardId}`, async () => {
+      const response = await fetch(`/api/admin/tiktok/leaderboards/${leaderboardId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "set_status",
+          status,
+        }),
+      });
+
+      if (!response.ok) {
+        toast.error(await readError(response));
+        return;
+      }
+
+      await refreshData();
     });
-
-    if (!response.ok) {
-      alert(await readError(response));
-      return;
-    }
-
-    await refreshData();
   };
 
   return (
@@ -489,7 +547,7 @@ export default function PageBody({
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold">Configuracion de leaderboards</h2>
+            <h2 className="text-lg font-semibold">Configuración de leaderboards</h2>
             <p className="text-sm text-muted-foreground">
               Crea periodos con premios por puesto. Solo se permite una leaderboard por franja.
             </p>
@@ -500,34 +558,40 @@ export default function PageBody({
         {(creating || editingId !== null) && (
           <div className="mt-4 grid gap-3 rounded-md border border-border p-4">
             <Input
-              placeholder="Titulo"
+              placeholder="Título"
               value={form.title}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, title: event.target.value }))
               }
             />
             <Textarea
-              placeholder="Descripcion (opcional)"
+              placeholder="Descripción (opcional)"
               value={form.description}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, description: event.target.value }))
               }
             />
             <div className="grid gap-3 md:grid-cols-2">
-              <Input
-                type="datetime-local"
-                value={form.start_at}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, start_at: event.target.value }))
-                }
-              />
-              <Input
-                type="datetime-local"
-                value={form.end_at}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, end_at: event.target.value }))
-                }
-              />
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">Inicio</span>
+                <Input
+                  type="datetime-local"
+                  value={form.start_at}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, start_at: event.target.value }))
+                  }
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">Fin</span>
+                <Input
+                  type="datetime-local"
+                  value={form.end_at}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, end_at: event.target.value }))
+                  }
+                />
+              </label>
             </div>
 
             <div className="space-y-2">
@@ -537,6 +601,7 @@ export default function PageBody({
                   <Input
                     type="number"
                     min={1}
+                    step={1}
                     value={prize.position}
                     onChange={(event) => {
                       const value = Number(event.target.value || 1);
@@ -596,7 +661,7 @@ export default function PageBody({
                   }))
                 }
               >
-                Agregar premio
+                Añadir premio
               </Button>
             </div>
 
@@ -604,7 +669,7 @@ export default function PageBody({
               <Button onClick={saveForm} disabled={saving}>
                 {saving ? "Guardando..." : editingId !== null ? "Guardar cambios" : "Crear leaderboard"}
               </Button>
-              <Button variant="outline" onClick={resetForm}>
+              <Button variant="outline" onClick={resetForm} disabled={saving}>
                 Cancelar
               </Button>
             </div>
@@ -628,7 +693,7 @@ export default function PageBody({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th className="p-3 text-left">Titulo</th>
+              <th className="p-3 text-left">Título</th>
               <th className="p-3 text-left">Estado</th>
               <th className="p-3 text-left">Inicio</th>
               <th className="p-3 text-left">Fin</th>
@@ -646,8 +711,8 @@ export default function PageBody({
                   )}
                 </td>
                 <td className="p-3">{statusLabel(item.status)}</td>
-                <td className="p-3">{new Date(item.start_at * 1000).toLocaleString("es-ES")}</td>
-                <td className="p-3">{new Date(item.end_at * 1000).toLocaleString("es-ES")}</td>
+                <td className="p-3">{formatDateTime(item.start_at)}</td>
+                <td className="p-3">{formatDateTime(item.end_at)}</td>
                 <td className="p-3">
                   {item.prizes.map((prize) => (
                     <div key={`${item.id}-${prize.position}`}>
@@ -676,19 +741,19 @@ export default function PageBody({
                       </span>
                     )}
                     {item.status === "in_review" && (
-                      <Button variant="outline" onClick={() => setLeaderboardStatus(item.id, "closed")}>
+                      <Button variant="outline" disabled={busyAction !== null} onClick={() => setLeaderboardStatus(item.id, "closed")}>
                         Cerrar
                       </Button>
                     )}
                     {(item.status === "scheduled" ||
                       item.status === "active" ||
                       item.status === "finalizing") && (
-                      <Button variant="outline" onClick={() => setLeaderboardStatus(item.id, "cancelled")}>
+                      <Button variant="outline" disabled={busyAction !== null} onClick={() => setLeaderboardStatus(item.id, "cancelled")}>
                         Cancelar
                       </Button>
                     )}
-                    <Button variant="destructive" onClick={() => removeLeaderboard(item.id)}>
-                      Eliminar
+                    <Button variant="destructive" disabled={busyAction !== null} onClick={() => removeLeaderboard(item.id)}>
+                      {busyAction === `delete-${item.id}` ? "Eliminando..." : "Eliminar"}
                     </Button>
                   </div>
                 </td>
@@ -708,7 +773,7 @@ export default function PageBody({
               </h3>
               <p className="text-sm text-muted-foreground">
                 Cuenta el mejor vídeo de cada usuario, publicado dentro de las fechas. Un vídeo
-                vetado no cuenta en el ranking ni en el snapshot final.
+                vetado no cuenta en el ranking ni en el resultado final.
               </p>
             </div>
             <Button variant="outline" onClick={() => loadLiveRanking(liveBoardId)}>
@@ -733,7 +798,7 @@ export default function PageBody({
                   <th className="p-2 text-left">Puesto</th>
                   <th className="p-2 text-left">Usuario</th>
                   <th className="p-2 text-left">Vídeo</th>
-                  <th className="p-2 text-left">Views</th>
+                  <th className="p-2 text-left">Visitas</th>
                   <th className="p-2 text-left">Último refresco</th>
                   <th className="p-2 text-left">Situación</th>
                   <th className="p-2 text-left">Acciones</th>
@@ -761,7 +826,7 @@ export default function PageBody({
                     <td className="p-2">{video.view_count.toLocaleString("es-ES")}</td>
                     <td className="p-2">
                       {video.last_refreshed_at
-                        ? new Date(video.last_refreshed_at * 1000).toLocaleString("es-ES")
+                        ? formatDateTime(video.last_refreshed_at)
                         : "-"}
                     </td>
                     <td className="p-2">
@@ -777,11 +842,11 @@ export default function PageBody({
                     </td>
                     <td className="p-2">
                       {video.is_banned ? (
-                        <Button size="sm" variant="outline" onClick={() => setVideoBanned(video, false)}>
+                        <Button size="sm" variant="outline" disabled={busyAction !== null} onClick={() => setVideoBanned(video, false)}>
                           Quitar veto
                         </Button>
                       ) : (
-                        <Button size="sm" variant="destructive" onClick={() => setVideoBanned(video, true)}>
+                        <Button size="sm" variant="destructive" disabled={busyAction !== null} onClick={() => setVideoBanned(video, true)}>
                           Vetar vídeo
                         </Button>
                       )}
@@ -795,8 +860,8 @@ export default function PageBody({
           {liveLeaderboard &&
             (liveLeaderboard.status === "in_review" || liveLeaderboard.status === "closed") && (
               <p className="mt-3 text-xs text-muted-foreground">
-                Esta leaderboard ya tiene snapshot final: vetar un vídeo aquí no cambia los
-                resultados. Para quitar a un ganador usa &quot;Descalificar&quot; en la revisión.
+                Esta leaderboard ya tiene el resultado final guardado: vetar un vídeo aquí no cambia
+                los resultados. Para quitar a un ganador usa &quot;Descalificar&quot; en la revisión.
               </p>
             )}
         </div>
@@ -820,7 +885,7 @@ export default function PageBody({
               <div className="mt-2 space-y-1 text-sm text-amber-200">
                 {reallocationChains.map((item) => (
                   <p key={`chain-${item.position}`}>
-                    #{item.position} ({item.reward}): {item.chain.join(" -> ")}
+                    #{item.position} ({item.reward}): {item.chain.join(" → ")}
                   </p>
                 ))}
               </div>
@@ -840,10 +905,10 @@ export default function PageBody({
                     {isDisqualified
                       ? `Descalificado (era #${result.original_position ?? "-"})`
                       : `Puesto #${result.position}`}{" "}
-                    - {result.username || `Usuario ${result.user_id}`}
+                    · {result.username || `Usuario ${result.user_id}`}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {result.video_title} · {result.view_count.toLocaleString("es-ES")} views
+                    {result.video_title} · {result.view_count.toLocaleString("es-ES")} visitas
                   </p>
                   {hasPrize && <p className="text-sm">Premio: {result.reward}</p>}
                   <p className="text-xs text-muted-foreground">
@@ -859,16 +924,16 @@ export default function PageBody({
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => updateResultStatus(result.id, "approved")}
-                            disabled={result.status === "approved"}
+                            onClick={() => updateResultStatus(result, "approved")}
+                            disabled={busyAction !== null || result.status === "approved"}
                           >
                             Aprobar
                           </Button>
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => updateResultStatus(result.id, "rejected")}
-                            disabled={result.status === "rejected"}
+                            onClick={() => updateResultStatus(result, "rejected")}
+                            disabled={busyAction !== null || result.status === "rejected"}
                           >
                             Rechazar
                           </Button>
@@ -877,8 +942,8 @@ export default function PageBody({
                       {hasPrize && (
                         <Button
                           size="sm"
-                          onClick={() => updateResultStatus(result.id, "prize_delivered")}
-                          disabled={result.status === "prize_delivered"}
+                          onClick={() => updateResultStatus(result, "prize_delivered")}
+                          disabled={busyAction !== null || result.status === "prize_delivered"}
                         >
                           Marcar entregado
                         </Button>
@@ -887,7 +952,8 @@ export default function PageBody({
                         <Button
                           size="sm"
                           variant="destructive"
-                          onClick={() => updateResultStatus(result.id, "disqualified")}
+                          disabled={busyAction !== null}
+                          onClick={() => updateResultStatus(result, "disqualified")}
                         >
                           Descalificar
                         </Button>

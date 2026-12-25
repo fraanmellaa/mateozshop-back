@@ -21,7 +21,7 @@ const PROOFS: Array<{ kind: "welcome" | "deposit"; label: string }> = [
 ];
 
 const formatDate = (seconds: number | null) =>
-  seconds ? new Date(seconds * 1000).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }) : "—";
+  seconds ? new Date(seconds * 1000).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" }) : "—";
 
 const proofUrl = (id: number, kind: string) => `/api/admin/verifications/${id}/proof?kind=${kind}`;
 
@@ -60,7 +60,7 @@ export default function PageBody({
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        toast.error(result?.message ?? "No se pudo resolver la solicitud");
+        toast.error(result?.message ?? "No se ha podido resolver la solicitud");
         return;
       }
       toast.success(done);
@@ -153,7 +153,7 @@ export default function PageBody({
       <div className="rounded-md border p-4 text-sm text-muted-foreground">
         <p>
           Cada solicitud trae el casino, el usuario de ese casino y dos capturas: el correo de bienvenida y
-          el primer depósito (30 € o más, con importe, fecha y hora).
+          el primer depósito (con importe, fecha y hora, y como mínimo el depósito mínimo de ese casino).
         </p>
         <p className="mt-1 font-medium text-foreground">
           Antes de aprobar, comprueba el usuario en el panel de Betandeal.

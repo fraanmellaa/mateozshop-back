@@ -209,10 +209,16 @@ export async function addCodes(
     target.used_codes === null || target.used_codes === undefined
       ? query.is("used_codes", null)
       : query.eq("used_codes", JSON.stringify(usedBefore));
+  // Tampoco si otro admin ha cambiado la lista de libres entre medias: si no,
+  // los códigos que añadió se perderían al escribir encima.
+  query =
+    target.codes === null || target.codes === undefined
+      ? query.is("codes", null)
+      : query.eq("codes", JSON.stringify(current));
   const { data, error } = await query.select("id");
   if (error) throw error;
   if (!data?.length) {
-    throw new CodesConflictError("Se acaba de entregar un código de ese premio. Vuelve a intentarlo.");
+    throw new CodesConflictError("Los códigos de ese premio acaban de cambiar. Vuelve a intentarlo.");
   }
 
   return { added: fresh.length, skipped: clean.length - fresh.length, available: current.length + fresh.length };

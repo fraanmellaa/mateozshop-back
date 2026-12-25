@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -34,8 +34,11 @@ export default function DeliveriesTab() {
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  // Solo vale la respuesta de la última carga (al cambiar rápido de filtro o página).
+  const loadId = useRef(0);
 
   const load = useCallback(async () => {
+    const id = ++loadId.current;
     setLoading(true);
     setError(null);
     try {
@@ -43,18 +46,20 @@ export default function DeliveriesTab() {
       const params = new URLSearchParams({ page: String(page), kind: "item" });
       if (filter !== "all") params.set("status", filter);
       const response = await fetch(`/api/admin/loot-boxes/openings?${params}`);
+      if (id !== loadId.current) return;
       if (!response.ok) {
         setError(await errorMessage(response, "Error cargando las entregas"));
         return;
       }
       const body = await response.json();
+      if (id !== loadId.current) return;
       setRows(body.result as AdminOpening[]);
       setHasMore(Boolean(body.has_more));
     } catch (err) {
       console.error("Error loading openings:", err);
-      setError("Error de conexión");
+      if (id === loadId.current) setError("Error de conexión");
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
   }, [filter, page]);
 
@@ -65,6 +70,9 @@ export default function DeliveriesTab() {
   }, [load]);
 
   const markDelivered = async (row: AdminOpening) => {
+    if (busyId !== null) return;
+    const who = row.user?.username ?? `#${row.user_id}`;
+    if (!confirm(`¿Marcar «${row.prize_name}» de ${who} como entregado?`)) return;
     setBusyId(row.id);
     try {
       const response = await fetch(`/api/admin/loot-boxes/openings/${row.id}`, {
@@ -134,7 +142,7 @@ export default function DeliveriesTab() {
               rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="whitespace-nowrap">
-                    {new Date(r.created_at * 1000).toLocaleString("es-ES")}
+                    {new Date(r.created_at * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })}
                   </TableCell>
                   <TableCell>{r.user?.username ?? `#${r.user_id}`}</TableCell>
                   <TableCell>{r.user?.email ?? "—"}</TableCell>
@@ -153,10 +161,12 @@ export default function DeliveriesTab() {
                     ) : null}
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium">
-                      {r.golden_knife_id ? "🔪 " : ""}
-                      {r.prize_name}
-                    </div>
+                    <div className="font-medium">{r.prize_name}</div>
+                    {r.golden_knife_id ? (
+                      <span className="mr-1 inline-flex items-center rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">
+                        Dorado
+                      </span>
+                    ) : null}
                     {r.needs_purchase && (
                       <span className="mr-1 inline-flex items-center rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-bold text-red-300">
                         Comprar
@@ -179,13 +189,15 @@ export default function DeliveriesTab() {
                           value={notes[r.id] ?? ""}
                           onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })}
                         />
-                        <Button size="sm" disabled={busyId === r.id} onClick={() => markDelivered(r)}>
-                          {busyId === r.id ? "..." : "Marcar entregado"}
+                        <Button size="sm" disabled={busyId !== null} onClick={() => markDelivered(r)}>
+                          {busyId === r.id ? "Guardando..." : "Marcar entregado"}
                         </Button>
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">
-                        {r.delivered_at ? new Date(r.delivered_at * 1000).toLocaleString("es-ES") : ""}
+                        {r.delivered_at
+                          ? new Date(r.delivered_at * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })
+                          : ""}
                         {r.delivery_note ? ` · ${r.delivery_note}` : ""}
                       </span>
                     )}

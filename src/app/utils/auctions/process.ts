@@ -270,9 +270,13 @@ export async function settleAuction(productId: number, force = false): Promise<S
 
   const result = data as SettleResult;
 
-  if (result.action === "awarded") await afterAwarded(result);
-  else if (result.action === "released") await afterReleased(result);
-  else if (result.action === "reset") await afterReset(result.product_id);
+  // La adjudicación ya está hecha: un fallo leyendo el usuario o el premio para
+  // avisar no puede hacer que esta llamada falle (el cierre mensual la contaría
+  // como fallida y frenaría el reinicio). El email de código lo reintenta
+  // `retryCodeEmails` (code_email_sent sigue null).
+  if (result.action === "awarded") await bestEffort(`after awarded ${result.product_id}`, () => afterAwarded(result));
+  else if (result.action === "released") await bestEffort(`after released ${result.product_id}`, () => afterReleased(result));
+  else if (result.action === "reset") await bestEffort(`after reset ${result.product_id}`, () => afterReset(result.product_id));
 
   return result.action;
 }
