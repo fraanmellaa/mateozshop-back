@@ -182,6 +182,23 @@ export const getGiveawayById = async (id: number) => {
   };
 };
 
+const WINNER_CODE_NOTE = /C\u00f3digo entregado al ganador: (.+?)\.(?: |$)/;
+
+/**
+ * El código del ganador, tal como lo anota lottery.ts en los comentarios
+ * internos al sortear («Código entregado al ganador: XXX.»). El último manda.
+ */
+export function winnerCodeFromComments(comments: unknown): string | null {
+  if (!Array.isArray(comments)) return null;
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const message = (comments[i] as { message?: unknown } | null)?.message;
+    if (typeof message !== "string") continue;
+    const match = WINNER_CODE_NOTE.exec(message);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  return null;
+}
+
 export const getUserGiveaways = async (userId: number) => {
   const now = Math.floor(Date.now() / 1000);
   const supabase = getSupabaseAdmin();
@@ -208,7 +225,7 @@ export const getUserGiveaways = async (userId: number) => {
 
   const { data: giveaways, error: giveawaysError } = await supabase
     .from("giveaways")
-    .select("id, title, image, start_at, end_at, winner, cost")
+    .select("id, title, image, start_at, end_at, winner, cost, comments")
     .in("id", ids);
 
   if (giveawaysError) throw giveawaysError;
@@ -252,6 +269,9 @@ export const getUserGiveaways = async (userId: number) => {
       totalTickets,
       winProbability: Math.round(winProbability * 100) / 100,
       isWinner,
+      // Solo al ganador: el código que le tocó, para que lo vea en la web
+      // aunque el email no llegue.
+      prizeCode: isWinner ? winnerCodeFromComments(giveaway.comments) : null,
       start_at: giveaway.start_at,
       end_at: giveaway.end_at,
       created_at: new Date(giveaway.start_at * 1000).toISOString(),

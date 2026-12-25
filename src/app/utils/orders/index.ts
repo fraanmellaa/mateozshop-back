@@ -145,13 +145,30 @@ export const getOrderById = async (orderId: number): Promise<OrderDetail | null>
   };
 };
 
+/**
+ * El código que puede ver el dueño del pedido en «Mis premios»: solo si hay
+ * código, el pedido no está cancelado y no espera la revisión manual.
+ */
+export function userVisibleCode(order: {
+  delivered_code?: unknown;
+  status?: unknown;
+  needs_review?: unknown;
+  reviewed_at?: unknown;
+}): string | null {
+  const code = typeof order.delivered_code === "string" ? order.delivered_code.trim() : "";
+  if (!code) return null;
+  if (Number(order.status) === 2) return null;
+  if (order.needs_review && !order.reviewed_at) return null;
+  return code;
+}
+
 /** Pedidos de un usuario, para la web pública. */
 export const getUserOrders = async (userId: number): Promise<UserOrder[]> => {
   const orders = await fetchAllRows<Row>((from, to) =>
     getSupabaseAdmin()
       .from("orders")
       .select(
-        "id, status, total, created_at, needs_review, reviewed_at, product:products!orders_product_id_fkey(id, name, image, delivery_type)"
+        "id, status, total, created_at, needs_review, reviewed_at, delivered_code, product:products!orders_product_id_fkey(id, name, image, delivery_type)"
       )
       .eq("user_id", userId)
       .order("id", { ascending: false })
@@ -171,6 +188,7 @@ export const getUserOrders = async (userId: number): Promise<UserOrder[]> => {
       created_at: new Date(order.created_at * 1000).toISOString(),
       delivery_type: (product?.delivery_type ?? "dm") as UserOrder["delivery_type"],
       pending_review: Boolean(order.needs_review) && !order.reviewed_at && order.status !== 2,
+      code: userVisibleCode(order),
     };
   });
 };

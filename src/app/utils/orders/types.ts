@@ -35,6 +35,12 @@ export type UserOrder = {
   delivery_type: DeliveryType;
   /** Está esperando la revisión manual (no se entrega hasta aprobarse). */
   pending_review: boolean;
+  /**
+   * Código del premio (tiradas, tarjetas…) si ya se puede entregar: no en
+   * revisión ni cancelado. Así el ganador lo ve en la web aunque el email no
+   * llegue.
+   */
+  code: string | null;
 };
 
 export type OrderDetail = {
