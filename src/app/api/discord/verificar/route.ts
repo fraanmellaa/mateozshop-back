@@ -19,8 +19,25 @@ const page = (title: string, body: string, status = 200) =>
 const caducado = () =>
   page("Enlace caducado", `<h1>Enlace caducado</h1><p>Vuelve a Discord y pulsa otra vez «Verificarme».</p>`, 400);
 
+// Bots que abren el enlace para hacer la vista previa (Discord, Telegram, WhatsApp...).
+// Si llegan aquí no verifican: se apuntaría su IP como si fuera la del usuario.
+const PREVIEW_BOT = /discordbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|whatsapp|linkedinbot|skypeuripreview|embedly|googlebot|bingbot|redditbot|applebot|iframely|bot\b|crawler|spider/i;
+
+function isPreviewBot(userAgent: string | null): boolean {
+  return PREVIEW_BOT.test(userAgent ?? "");
+}
+
+const previewPage = () =>
+  page("Verificación", `<h1>Verificación de MateoZ</h1><p>Abre este enlace desde Discord para verificarte.</p>`);
+
 export async function GET(request: NextRequest) {
+  if (isPreviewBot(request.headers.get("user-agent"))) return previewPage();
   return verificar(request);
+}
+
+// Sin esto, Next responde a HEAD con el GET y una comprobación de enlace verificaría.
+export async function HEAD() {
+  return new NextResponse(null, { status: 200, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 
 export async function POST(request: NextRequest) {

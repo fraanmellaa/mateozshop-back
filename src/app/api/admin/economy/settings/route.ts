@@ -7,10 +7,15 @@ import { getEconomySettings, saveEconomySettings } from "@/app/utils/economy/set
 export async function GET() {
   if (!(await requireAdmin())) return adminUnauthorized();
 
-  return NextResponse.json({
-    success: true,
-    data: { settings: await getEconomySettings(), defaults: DEFAULT_ECONOMY_SETTINGS },
-  });
+  try {
+    return NextResponse.json({
+      success: true,
+      data: { settings: await getEconomySettings(), defaults: DEFAULT_ECONOMY_SETTINGS },
+    });
+  } catch (error) {
+    console.error("Error loading economy settings:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
 }
 
 export async function PUT(request: NextRequest) {

@@ -30,7 +30,7 @@ export async function SiteHeader({ title }: { title: string }) {
           )}
           <Button variant="ghost" asChild size="sm" className="hidden sm:flex">
             <a
-              href="https://mateoz.shop"
+              href="https://mateoz.com"
               rel="noopener noreferrer"
               target="_blank"
               className="dark:text-foreground"

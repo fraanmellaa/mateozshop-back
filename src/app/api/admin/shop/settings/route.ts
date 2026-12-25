@@ -7,10 +7,15 @@ import { DEFAULT_SHOP_SETTINGS } from "@/app/utils/shop/schema";
 export async function GET() {
   if (!(await requireAdmin())) return adminUnauthorized();
 
-  return NextResponse.json({
-    success: true,
-    data: { settings: await getShopSettings(), defaults: DEFAULT_SHOP_SETTINGS },
-  });
+  try {
+    return NextResponse.json({
+      success: true,
+      data: { settings: await getShopSettings(), defaults: DEFAULT_SHOP_SETTINGS },
+    });
+  } catch (error) {
+    console.error("Error loading shop settings:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
 }
 
 export async function PUT(request: NextRequest) {

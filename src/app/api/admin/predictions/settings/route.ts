@@ -5,7 +5,12 @@ import { getPredictionSettings, savePredictionSettings } from "@/app/utils/predi
 
 export async function GET() {
   if (!(await requireAdmin())) return adminUnauthorized();
-  return NextResponse.json({ success: true, data: await getPredictionSettings() });
+  try {
+    return NextResponse.json({ success: true, data: await getPredictionSettings() });
+  } catch (error) {
+    console.error("Error loading prediction settings:", error);
+    return NextResponse.json({ success: false, error: "Error interno del servidor" }, { status: 500 });
+  }
 }
 
 export async function PUT(request: NextRequest) {

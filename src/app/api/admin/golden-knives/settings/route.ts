@@ -7,7 +7,11 @@ import { adminErrorResponse, readJson } from "@/app/utils/lootBoxes/http";
 // Interruptor «Enseñar probabilidades en la web» de la pestaña Dorados.
 export async function GET() {
   if (!(await requireAdmin())) return adminUnauthorized();
-  return NextResponse.json({ success: true, result: { showChances: await getShowKnifeChances() } });
+  try {
+    return NextResponse.json({ success: true, result: { showChances: await getShowKnifeChances() } });
+  } catch (error) {
+    return adminErrorResponse(error, "Error loading golden knives settings");
+  }
 }
 
 export async function PUT(request: NextRequest) {

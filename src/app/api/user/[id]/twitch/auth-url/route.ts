@@ -9,6 +9,15 @@ export async function GET(
 ) {
   const { id: discordId } = await params;
 
+  try {
+    return await buildAuthUrl(discordId);
+  } catch (error) {
+    console.error("Error creating Twitch auth URL:", error);
+    return NextResponse.json({ success: false, error: "INTERNAL_SERVER_ERROR" }, { status: 500 });
+  }
+}
+
+async function buildAuthUrl(discordId: string) {
   const user = await getUserByDiscordId(discordId);
   if (!user) {
     return NextResponse.json({ success: false, error: "USER_NOT_FOUND" }, { status: 404 });

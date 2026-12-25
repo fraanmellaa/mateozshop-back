@@ -13,11 +13,17 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ success: false, error: "INVALID_BONUS_ID" }, { status: 400 });
   }
 
-  const { data, error } = await getSupabaseAdmin().rpc("bonus_click", { p_bonus_id: bonusId });
-  if (error) {
-    // Sin la migración 0033 no hay contador: no es un fallo para quien hace clic.
-    if (!isMissingFunction(error, "bonus_click")) console.error("Error counting bonus click:", error);
+  try {
+    const { data, error } = await getSupabaseAdmin().rpc("bonus_click", { p_bonus_id: bonusId });
+    if (error) {
+      // Sin la migración 0033 no hay contador: no es un fallo para quien hace clic.
+      if (!isMissingFunction(error, "bonus_click")) console.error("Error counting bonus click:", error);
+      return NextResponse.json({ success: true, data: { counted: false } });
+    }
+    return NextResponse.json({ success: true, data: { counted: data === true } });
+  } catch (error) {
+    // Igual que arriba: el clic no se cuenta, pero quien hace clic no ve ningún error.
+    console.error("Error counting bonus click:", error);
     return NextResponse.json({ success: true, data: { counted: false } });
   }
-  return NextResponse.json({ success: true, data: { counted: data === true } });
 }

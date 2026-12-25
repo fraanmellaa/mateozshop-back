@@ -229,7 +229,7 @@ export async function passOrderToNextCore(
       intro: `La puja ganadora de ${productName} no ha podido entregarse y el premio pasa a la siguiente puja más alta, que es la tuya. Antes de entregarlo comprobamos tu verificación; te avisaremos cuando esté listo.`,
       details: [`Premio: ${productName}`, `Tu puja: ${result.amount} puntos VIP`],
       ctaLabel: "Ver mis pedidos",
-      ctaUrl: `${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://mateoz.shop"}/mi-cuenta/pedidos`,
+      ctaUrl: `${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://mateoz.com"}/mi-cuenta/pedidos`,
     }).catch(() => false);
     if (!sent) console.error(`Order ${orderId}: pass-next email to new winner not sent`);
   }

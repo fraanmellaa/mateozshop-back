@@ -9,7 +9,6 @@ export type ExtensionUser = {
   discord_id: string;
   username: string;
   image: string;
-  email: string;
   kick_id: string | null;
   kick_username: string | null;
   total_points: number;
@@ -81,7 +80,7 @@ export async function requireExtensionUser(
     const { data, error } = await getSupabaseAdmin()
       .from("users")
       .select(
-        "id, discord_id, username, image, email, kick_id, kick_username, total_points, used_points, is_banned"
+        "id, discord_id, username, image, kick_id, kick_username, total_points, used_points, is_banned"
       )
       .eq("discord_id", discordId)
       .limit(1);
@@ -110,7 +109,6 @@ export async function requireExtensionUser(
       discord_id: String(row.discord_id),
       username: String(row.username ?? ""),
       image: String(row.image ?? ""),
-      email: String(row.email ?? ""),
       kick_id: (row.kick_id as string | null) ?? null,
       kick_username: (row.kick_username as string | null) ?? null,
       total_points: total,

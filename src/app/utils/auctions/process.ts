@@ -48,7 +48,7 @@ export type SettleOutcome = SettleResult["action"];
 
 function appUrl(path: string) {
   const base =
-    process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://mateoz.shop";
+    process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://mateoz.com";
   return `${base}${path}`;
 }
 

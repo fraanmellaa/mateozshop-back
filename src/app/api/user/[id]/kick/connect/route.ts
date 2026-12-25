@@ -19,6 +19,18 @@ function fail(error: string, status: number) {
 
 export async function POST(
   request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    return await connect(request, context);
+  } catch (error) {
+    console.error("Error linking Kick account:", error);
+    return fail("INTERNAL_SERVER_ERROR", 500);
+  }
+}
+
+async function connect(
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: discordId } = await params;

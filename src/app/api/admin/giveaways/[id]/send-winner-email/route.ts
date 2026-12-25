@@ -9,6 +9,9 @@ const ERRORS: Record<SendWinnerEmailError, { status: number; message: string }> 
   EMAIL_NOT_SENT: { status: 502, message: "No se pudo enviar el email" },
 };
 
+const MAX_SUBJECT = 200;
+const MAX_MESSAGE = 5000;
+
 // POST /api/admin/giveaways/[id]/send-winner-email - Enviar email al ganador
 export async function POST(
   request: NextRequest,
@@ -29,12 +32,25 @@ export async function POST(
 
     const body = await request.json().catch(() => null);
     const winnerId = Number(body?.winnerId);
-    const subject = typeof body?.subject === "string" ? body.subject : undefined;
+    const subject = typeof body?.subject === "string" ? body.subject.replace(/[\r\n]+/g, " ").trim() : undefined;
     const message = typeof body?.message === "string" ? body.message : undefined;
 
     if (!Number.isInteger(winnerId) || winnerId <= 0) {
       return NextResponse.json(
         { error: "Winner ID es requerido" },
+        { status: 400 }
+      );
+    }
+
+    if (subject && subject.length > MAX_SUBJECT) {
+      return NextResponse.json(
+        { error: `El asunto no puede pasar de ${MAX_SUBJECT} caracteres` },
+        { status: 400 }
+      );
+    }
+    if (message && message.length > MAX_MESSAGE) {
+      return NextResponse.json(
+        { error: `El mensaje no puede pasar de ${MAX_MESSAGE} caracteres` },
         { status: 400 }
       );
     }
