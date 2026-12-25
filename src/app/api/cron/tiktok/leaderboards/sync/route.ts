@@ -16,7 +16,14 @@ export async function GET(request: NextRequest) {
     const backendBaseUrl = process.env.BACKEND_BASE_URL;
     const taskSecret = process.env.TIKTOK_LEADERBOARD_TASK_SECRET;
 
+    const candidates = await getActiveLeaderboardVideoCandidates();
+    // Sin rankings de TikTok activos no hay nada que encolar (ni falta configuración).
+    if (candidates.length === 0) {
+      return NextResponse.json({ success: true, total_videos: 0, total: 0, queued: 0, failed: 0, results: [] });
+    }
+
     if (!backendBaseUrl || !taskSecret) {
+      console.error("[CRON] TikTok leaderboard: falta BACKEND_BASE_URL o TIKTOK_LEADERBOARD_TASK_SECRET; las visitas no se actualizan");
       return NextResponse.json(
         {
           success: false,
@@ -26,7 +33,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const candidates = await getActiveLeaderboardVideoCandidates();
     const destination = new URL(
       "/api/tasks/tiktok/leaderboards/video-refresh",
       backendBaseUrl
