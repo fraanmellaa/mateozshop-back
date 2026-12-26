@@ -1,7 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/app/utils/giveaways/fetchAll";
 import { getShopSettings } from "@/app/utils/shop/settings";
-import { minNextBid, vipDateReached } from "@/app/utils/shop/schema";
+import { minNextBid, nextVipOpensAt, vipWindowOpen } from "@/app/utils/shop/schema";
 
 import { type ProductCategory } from "./categories";
 import { isMissingColumn, isMissingFunction, type ProductCurrency } from "./currency";
@@ -28,8 +28,8 @@ export type ProductRow = {
   currency?: ProductCurrency;
   /**
    * «Disponible desde» (segundos Unix; null = sin fecha): antes no se puede
-   * pujar. En un premio VIP es su fecha de apertura y sin fecha está cerrado.
-   * Ausente si falta la migración 0039.
+   * pujar. En los premios VIP ya no cuenta (migración 0073): se abren solos en
+   * las últimas 48 h de la temporada. Ausente si falta la migración 0039.
    */
   available_from?: number | null;
   /** false = no cuenta para el máximo de premios al mes. Ausente sin la 0039. */
@@ -72,11 +72,15 @@ export type PublicProduct = {
   currency: ProductCurrency;
   /**
    * ¿Se puede pujar ya por fecha? Un premio normal, cuando ha llegado su
-   * «disponible desde» (o no tiene); uno VIP, cuando ha llegado su fecha de
-   * apertura y su directo no ha pasado. Abrir la puja exige además directo.
+   * «disponible desde» (o no tiene); uno VIP, dentro de las últimas 48 h de la
+   * temporada (`vipWindow`). Abrir la puja exige además directo.
    */
   open: boolean;
-  /** Premio aún cerrado con fecha por llegar: cuándo se abre (segundos Unix); si no, null. */
+  /**
+   * Premio aún cerrado: cuándo se abre (segundos Unix, siempre en el futuro), o
+   * null. Normal: su «disponible desde» si está por llegar. VIP: el inicio de la
+   * próxima ventana de 48 h (la de este mes o, si ya empezó, la del siguiente).
+   */
   opens_at: number | null;
   /** «Disponible desde» / fecha de apertura VIP tal cual está en el panel (segundos Unix), o null. */
   available_from: number | null;
@@ -150,9 +154,9 @@ async function fetchPublicRows(): Promise<Row[]> {
 type VipState = "no_date" | "upcoming" | "open" | "missed";
 
 /**
- * Estado de apertura de cada premio VIP según `vip_product_state` (migración
- * 0039), que sabe si su directo ya pasó. Sin la migración devuelve null y se
- * decide solo por la fecha.
+ * Estado de apertura de cada premio VIP según `vip_product_state` (desde la
+ * migración 0073, la ventana de las últimas 48 h de la temporada). Sin la RPC
+ * devuelve null y la ventana se calcula aquí (`vipWindowOpen`).
  */
 async function fetchVipStates(): Promise<Record<string, VipState> | null> {
   const { data, error } = await getSupabaseAdmin().rpc("shop_open_state");
@@ -189,7 +193,7 @@ export const getProducts = async (options?: {
       const open = vip
         ? vipState
           ? vipState === "open"
-          : vipDateReached(availableFrom, now)
+          : vipWindowOpen(now)
         : availableFrom === null || now >= availableFrom;
       const bidder = one(p.bidder);
       const hasBidder = p.current_bidder_user_id !== null && p.auction_status !== "waiting";
@@ -212,7 +216,13 @@ export const getProducts = async (options?: {
         category: typeof p.category === "string" && p.category ? p.category : null,
         currency: vip ? "vip" : "points",
         open,
-        opens_at: !open && availableFrom !== null && availableFrom > now ? availableFrom : null,
+        opens_at: open
+          ? null
+          : vip
+            ? nextVipOpensAt(now)
+            : availableFrom !== null && availableFrom > now
+              ? availableFrom
+              : null,
         available_from: availableFrom,
         counts_for_cap: p.counts_for_cap !== false,
         max_open_auctions: settings.maxOpenAuctions,

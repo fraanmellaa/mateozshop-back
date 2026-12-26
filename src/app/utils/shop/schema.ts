@@ -71,19 +71,71 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
  */
 export const LAST_DAY_CUTOFF_HOUR = 23;
 
-const andorraMonth = (seconds: number) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Andorra", year: "numeric", month: "2-digit" }).format(
-    new Date(seconds * 1000)
-  );
+const andorraParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Andorra",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Fecha y hora de Andorra de un instante (segundos Unix), con el mes de 1 a 12. */
+function andorraClock(seconds: number) {
+  const out: Record<string, number> = {};
+  for (const part of andorraParts.formatToParts(new Date(seconds * 1000))) {
+    if (part.type !== "literal") out[part.type] = Number(part.value);
+  }
+  return out as { year: number; month: number; day: number; hour: number; minute: number; second: number };
+}
+
+/** Segundos que Andorra va por delante de UTC en ese instante (3600 en invierno, 7200 en verano). */
+function andorraOffset(seconds: number): number {
+  const c = andorraClock(seconds);
+  return Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second) / 1000 - seconds;
+}
 
 /**
- * ¿Ha llegado la fecha de apertura de un premio VIP? Solo mira la fecha (tiene
- * que estar puesta, haber llegado y ser de este mes). Si además su directo ya
- * pasó lo dice `vip_product_state` (migración 0039), que es quien manda.
+ * 00:00 de Andorra de un día (mes de 1 a 12; como en `Date.UTC`, el día o el
+ * mes pueden salirse de rango: día 0 = último del mes anterior). Los cambios de
+ * hora son de madrugada, nunca a medianoche, así que la medianoche siempre existe.
  */
-export function vipDateReached(availableFrom: number | null, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
-  if (!availableFrom || nowSeconds < availableFrom) return false;
-  return andorraMonth(availableFrom) === andorraMonth(nowSeconds);
+function andorraMidnight(year: number, month: number, day: number): number {
+  const asUtc = Date.UTC(year, month - 1, day) / 1000;
+  const guess = asUtc - andorraOffset(asUtc);
+  return asUtc - andorraOffset(guess);
+}
+
+/**
+ * Ventana de los premios VIP del mes de Andorra en el que cae `nowSeconds`: las
+ * últimas 48 h de la temporada, desde las 00:00 (Andorra) del penúltimo día del
+ * mes (`opensAt`) hasta las 00:00 del día 1 del mes siguiente (`closesAt`), en
+ * segundos Unix. Si el cambio de hora cae en esos dos días dura 47 o 49 h.
+ * Es la misma cuenta que `vip_window_opens_at` (migración 0073).
+ */
+export function vipWindow(nowSeconds = Math.floor(Date.now() / 1000)): { opensAt: number; closesAt: number } {
+  const { year, month } = andorraClock(nowSeconds);
+  return {
+    opensAt: andorraMidnight(year, month + 1, -1),
+    closesAt: andorraMidnight(year, month + 1, 1),
+  };
+}
+
+/** ¿Está abierta ahora la ventana VIP? (`vip_product_state` = 'open' desde la migración 0073.) */
+export function vipWindowOpen(nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  const { opensAt, closesAt } = vipWindow(nowSeconds);
+  return nowSeconds >= opensAt && nowSeconds < closesAt;
+}
+
+/**
+ * Próxima apertura de la ventana VIP que aún no ha empezado: la de este mes si
+ * todavía no ha llegado; si ya está abierta (o pasó), la del mes siguiente.
+ */
+export function nextVipOpensAt(nowSeconds = Math.floor(Date.now() / 1000)): number {
+  const current = vipWindow(nowSeconds);
+  return nowSeconds < current.opensAt ? current.opensAt : vipWindow(current.closesAt).opensAt;
 }
 
 export type SettingsIssue = { path: string; message: string };

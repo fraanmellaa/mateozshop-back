@@ -99,8 +99,8 @@ export default function ShopSettingsPanel({
       <h2 className="text-base font-semibold">Reglas de las pujas</h2>
       <p className="mb-4 text-sm text-muted-foreground">
         Se aplican a todos los premios. Los cambios afectan a las pujas nuevas y a las
-        adjudicaciones que queden por hacer. Se puede pujar haya directo o no; el último día del mes, no después de las 23:00 (hora de Andorra). La fecha de apertura de cada
-        premio VIP se pone en el propio premio («Disponible desde»).
+        adjudicaciones que queden por hacer. Se puede pujar haya directo o no; el último día del mes, no después de las 23:00 (hora de Andorra). Los premios VIP se abren
+        solos en las últimas 48 h de la temporada.
       </p>
 
       <div className="grid gap-4 md:grid-cols-2">

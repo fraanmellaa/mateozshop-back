@@ -259,7 +259,7 @@ export default function CreateProductModal({
               />
               <p className="mt-1 text-xs text-muted-foreground">
                 {formData.currency === "vip"
-                  ? "Fecha de apertura de este premio VIP: se puede pujar desde esa fecha hasta final de mes, haya directo o no. Sin fecha, está cerrado."
+                  ? "Los premios VIP se abren solos en las últimas 48 h de la temporada. Esta fecha no cuenta para ellos: puedes dejarla vacía."
                   : "Antes de esa fecha el premio se ve en la tienda con «Se abre el…» y no se puede pujar. Vacío = disponible ya."}
               </p>
             </div>
